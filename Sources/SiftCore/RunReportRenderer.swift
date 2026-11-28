@@ -604,6 +604,8 @@ extension RunReportRenderer {
     }
 
     /// The report's test failures measured as the failure block measures them.
+    ///
+    /// A failure keeps its test's key only where the run's own outcomes record exactly one failed test of that name: Swift Testing prints no suite beside an issue, so a name that failed twice may be two tests, and a name the outcomes never tallied cannot be vouched for.
     private func failureShape(of report: RunReport) -> RunFailureShape {
         RunFailureShape.of(
             report.testFailures.map { failure in
@@ -615,7 +617,8 @@ extension RunReportRenderer {
                     note: failure.note,
                     closestLine: failure.closestLine,
                     markedLines: failure.markedLines,
-                    readFromStream: failure.readFromStream
+                    readFromStream: failure.readFromStream,
+                    testKey: report.testOutcomes.tallies[failure.name]?.failed == 1 ? failure.testKey : nil
                 )
             },
             changedFiles: changedFiles,

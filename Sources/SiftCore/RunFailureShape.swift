@@ -28,6 +28,10 @@ public struct RunFailureShape: Sendable {
     ///
     /// Empty for every run that named no simulator, which is the whole of what makes it a *measurement* here: it is the one field of this shape that says whether a device could be at fault at all, and ``RunDominantFailureClass`` states nothing about a device without it.
     public let accessibility: [SimulatorAccessibility.Restoration]
+    /// For each failure whose test recorded more than one, the positions of all of that test's failures in the order the run recorded them; absent for a test that failed once.
+    ///
+    /// A test is one distinct name and arguments pair, so the second issue of a test is a line under the first's entry and never an entry of its own.
+    let issuesOfTest: [Int: [Int]]
 }
 
 public extension RunFailureShape {
@@ -51,8 +55,10 @@ public extension RunFailureShape {
         public let markedLines: [String]
         /// Whether ``message`` came from the event stream — see ``RunTestFailure/readFromStream``.
         public let readFromStream: Bool
+        /// The test a Swift Testing issue belongs to — see ``RunTestFailure/testKey``; `nil` is a test of its own.
+        public let testKey: String?
 
-        public init(name: String, location: String?, message: String, arguments: String? = nil, note: String? = nil, closestLine: String? = nil, markedLines: [String] = [], readFromStream: Bool = false) {
+        public init(name: String, location: String?, message: String, arguments: String? = nil, note: String? = nil, closestLine: String? = nil, markedLines: [String] = [], readFromStream: Bool = false, testKey: String? = nil) {
             self.name = name
             self.location = location
             self.message = message
@@ -61,6 +67,7 @@ public extension RunFailureShape {
             self.closestLine = closestLine
             self.markedLines = markedLines
             self.readFromStream = readFromStream
+            self.testKey = testKey
         }
     }
 }
@@ -104,12 +111,25 @@ public extension RunFailureShape {
         paths: RunAnswerPaths = .asPrinted,
         accessibility: [SimulatorAccessibility.Restoration] = []
     ) -> RunFailureShape {
-        RunFailureShape(
+        var grouped: [String: [Int]] = [:]
+        for (position, failure) in failures.enumerated() {
+            if let key = failure.testKey {
+                grouped[key, default: []].append(position)
+            }
+        }
+        var issues: [Int: [Int]] = [:]
+        for positions in grouped.values where positions.count > 1 {
+            for position in positions {
+                issues[position] = positions
+            }
+        }
+        return RunFailureShape(
             failures: failures,
             paths: paths,
-            census: .of(failures, message: \.message, path: \.path, changedFiles: changedFiles),
+            census: .of(failures, message: \.message, path: \.path, test: \.testKey, identity: { "\($0.name)\u{0}\($0.arguments ?? "")" }, changedFiles: changedFiles),
             sites: sites,
-            accessibility: accessibility
+            accessibility: accessibility,
+            issuesOfTest: issues
         )
     }
 }
@@ -177,7 +197,7 @@ private extension RunFailureShape {
     /// Each entry is charged as it prints, folded by ``RunListingFolds``, so a fold can keep a listing that would otherwise have become a sample.
     func listed(within allowance: Int, spending budget: inout Int) -> [String]? {
         let folds = RunListingFolds.of(failures, inArgumentOrder: inArgumentOrder, placedAt: place(at:))
-        return census.listing(of: "failure", within: allowance, spending: &budget, entries: folds.listed.lazy.map { position in
+        return census.listing(of: "failure", within: allowance, spending: &budget, entries: folds.listed.lazy.filter { (issuesOfTest[$0]?.first ?? $0) == $0 }.map { position in
             let fold = folds.folds[position]
             return described(failures[position], at: position, standingFor: fold?.count ?? 1, folded: fold)
         })
@@ -187,6 +207,7 @@ private extension RunFailureShape {
     func measured() -> (lines: [String], named: Set<RunFailingByFile.Placement>) {
         var lines = census.heading(of: "failure")
         var namedTests: Set<String> = []
+        var printedTests: Set<String> = []
         var placements: Set<RunFailingByFile.Placement> = []
         // A signature that occurs once is not a shape, it is just the first failure — and that is listed
         // directly below. Clipped like every other line of a failure's own words in this block: the
@@ -216,8 +237,10 @@ private extension RunFailureShape {
             // The example is the lead's first case in ``rankedTests(in:)``'s argument order rather than the
             // first the run printed, so its message and note are the same case's from one run to the next.
             let lead = ranked[0]
+            // A test the signature before it already printed, with every issue it recorded, is not printed twice.
+            let repeatedTest = issuesOfTest[lead.positions[0]] != nil && !printedTests.insert(failures[lead.positions[0]].testKey ?? "").inserted
             guard ranked.count > 1 else {
-                lines.append(contentsOf: described(
+                lines.append(contentsOf: repeatedTest ? [] : described(
                     failures[lead.positions[0]],
                     at: lead.positions[0],
                     standingFor: example.count,
@@ -228,7 +251,7 @@ private extension RunFailureShape {
                 placements.insert(RunFailingByFile.Placement(failures[lead.positions[0]]))
                 continue
             }
-            lines.append(contentsOf: described(
+            lines.append(contentsOf: repeatedTest ? [] : described(
                 failures[lead.positions[0]],
                 at: lead.positions[0],
                 standingFor: lead.positions.count,
@@ -259,7 +282,10 @@ private extension RunFailureShape {
     /// `standingFor` is how many failures this line speaks for, and the multiplier is what says it stands for more than itself so a reader never reads one example as one failure. `everywhere` is the whole membership of that signature, which is what lets ``sited(_:everywhere:)`` make the stronger of its two claims; a listing passes none, because a line standing only for itself has nothing to generalise over.
     ///
     /// **An ``RunFailureCensus/Entry`` rather than lines, because the site line is not the run's and may not be measured as though it were.** The three lines above it are what the framework printed; the `in …` line beneath is what this checkout's index added, and charging a listing for it would make the same red suite name 80 tests without an index and five with one. Both forms compose an entry — the sample only ever prints it — so the split is written once, where the line is built.
-    func described(_ failure: Failure, at position: Int, standingFor count: Int, everywhere positions: [Int] = [], folded fold: RunListingFolds.Fold? = nil) -> RunFailureCensus.Entry {
+    func described(_ requested: Failure, at asked: Int, standingFor count: Int, everywhere positions: [Int] = [], folded fold: RunListingFolds.Fold? = nil) -> RunFailureCensus.Entry {
+        // A test that recorded several issues is one entry, led by its first.
+        let position = issuesOfTest[asked]?.first ?? asked
+        let failure = position == asked ? requested : failures[position]
         // Clipped for the reason the message beneath it is: this is unbounded input printed inside a
         // block whose stated ceiling on a failure's own words is `wordsCap`. Swift Testing writes
         // whatever `description` the argument has, so one `@Test(arguments:)` over a type with a long
@@ -285,6 +311,7 @@ private extension RunFailureShape {
         if let cases = fold?.cases {
             lines.append("    \(cases)")
         }
+        lines.append(contentsOf: laterIssues(ofTestAt: position))
         // The failing test's own body is said on the heading, as a range beside the resolved path: the
         // charge stays the unresolved heading's, so the form is decided by the run alone as it is below.
         if let own = ownBody(of: failure, at: position, everywhere: positions) {
@@ -297,6 +324,35 @@ private extension RunFailureShape {
             shortenedBy: paths.shortening(of: failure.location),
             uncharged: sited(position, everywhere: positions).map { [$0] } ?? []
         )
+    }
+
+    /// The message lines of every issue a test recorded after its first, in the order recorded, each keeping the lines an issue has on its own entry.
+    ///
+    /// An issue at a different place than the first starts with its own `:<line> `, so the place is not lost by listing it under the first's.
+    func laterIssues(ofTestAt position: Int) -> [String] {
+        guard let issues = issuesOfTest[position] else {
+            return []
+        }
+        let first = failures[issues[0]].location
+        return issues.dropFirst().flatMap { later -> [String] in
+            let issue = failures[later]
+            var place = ""
+            if let location = issue.location, location != first {
+                let line = location.split(separator: ":", omittingEmptySubsequences: false).dropFirst().joined(separator: ":")
+                place = line.isEmpty ? "" : ":\(line) "
+            }
+            let noteLines = issue.note.map { $0.split(separator: "\n", omittingEmptySubsequences: false).map(String.init) } ?? []
+            let merged = noteLines.first.flatMap { Self.merging(issue.message, with: $0) }
+            var lines = ["    \(place)\(RunFailureCensus.clipped(merged ?? issue.message, to: RunFailureCensus.messageCap))"]
+            if let closest = issue.closestLine {
+                lines.append("    \(closest)")
+            }
+            if let note = noteLines.first, merged == nil {
+                lines.append("    ↳ \(RunFailureCensus.clipped(note)) \(Self.adjacency)")
+            }
+            lines.append(contentsOf: noteLines.dropFirst().map { "      \(RunFailureCensus.clipped($0))" })
+            return lines
+        }
     }
 
     /// `<path>:<line> (body :<start>-<end>)`, the path stated as the rest of the answer states paths, where the failure resolved to the failing test's own declaration, and `nil` otherwise.

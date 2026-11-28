@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.6
+
+- Changed: the registry, marketplace and formula descriptions now lead with build and test output.
+- Changed: on a Bash line of several statements, the hook drops the `| tail`, `| head` or `| grep` from each build or test statement piped only into them and followed by `;`, a line break or the end of the line, and wraps the line's builds in `swift-sure run --` (`swift build 2>&1 | tail -15; swift test | tail -15` runs as `swift-sure run -- swift build; swift-sure run -- swift test`), where such a line ran as written; a statement followed by `&&`, `||` or `&` keeps its pipe.
+- Changed: on a Bash line of several statements joined by `;`, `&&` or line breaks, the hook replaces each leg the index answers with a single call by that call (`swift-sure digest …`) and lets the rest of the line run as written, where the whole line ran unanswered; it does so only where the rewrite adds no permission prompt, only after statements known to leave the tree as it is, and never for a window, a piped or a redirected leg.
+- Changed: a failed Swift Testing run in which one test recorded several issues heads its answer `1 failing test (2 issues)` and lists that test once with each issue beneath it, where the header counted every issue as a failure and the test was listed once per issue.
+- Fixed: a `run --without` proof answer ends its verdict with one `totals:` line, `totals: ✔ proved · …` or `totals: ✘ not proved · without the change: … · with it: …`, where it printed none and a caller waiting on `^totals` never finished.
+- Fixed: the Stop gate no longer sends an edit inside an Xcode project to `swift build`: in a repository with a root `Package.swift`, a file under a directory holding an `.xcodeproj` or `project.yml` is named with its project and the gate asks for that project's `xcodebuild … build`, where it named a `swift build` that never compiles the file.
+- Fixed: the test suite's own fixture builds stop after 15 minutes, with their whole process group ended and the test failed naming the command line, where one stuck build held the suite and the pre-push forever.
+- Added: `swift-sure sim slim`, `sim stock` and `sim status` for one simulator you name: `slim` switches off, from the device's next boot, the services the project does not need, with the decision and wording `swift-sure test` gives its shards; `stock` puts back exactly what that wrote; `status` says which the device is.
+- Changed: `sim slim`, `sim stock` and `sim status` each write a usage line with the device and the slim verdict, and `status` of a booted device its memory; these lines are not counted as lookups.
+- Fixed: a `run --proved` answer that is not proved ends with the command that proves the tree (`to prove this tree: swift-sure run -- <command>`), where a refusal naming no command was read as a prompt to ask again with `--proved`, which runs nothing.
+- Added: `sim slim` has a service profile for the iOS 27.2 iPhone Duo runtime, from swift-fieldwork 0.15.0: a device on it boots with 90 of its 338 services switched off.
+- Added: a test pins the "no network calls" claim: it parses every source file and fails on a networking API or import, and on a package dependency it does not list.
+
 ## 0.4.5
 
 - Changed: `where <Name> --files` (`files: true`) ends a listing that names at least one file with `drop --files for each reference's line`, where it ended at the last row.

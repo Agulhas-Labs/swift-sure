@@ -14,6 +14,8 @@
 #        --plugin-b runs both arms with SwiftSure: arm A installed (hooks, MCP server, rule), arm B from that Claude Code
 #        plugin alone, so the table is the plugin route against the installer route.
 #        --mod-env sets a variable in arm B's environment only (SWIFT_SURE_MOD_BASH=on, say).
+#        --run-only-b installs arm B in run mode (install-hook --run-only): the build and test hooks alone, no MCP
+#        server, rule or primer.
 #
 # Exit:  0  every run finished (an invalid or failed run is a result, not an error)
 #        3  the harness stopped: the corpus would not build, an injection did not match once, claude is

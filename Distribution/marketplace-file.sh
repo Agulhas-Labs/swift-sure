@@ -22,7 +22,7 @@ cat <<JSON
     {
       "name": "$PRODUCT",
       "source": "./Distribution/plugin",
-      "description": "Swift code index for coding agents: type digests, symbol lookup, structural search."
+      "description": "What broke, who calls it, and whether anything ran: Swift answers your AI agent can trust."
     }
   ]
 }

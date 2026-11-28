@@ -47,7 +47,7 @@ struct ProvedBuildLocationKeyTests {
         let asked = try Self.ask(["swift", "test"], in: repository)
 
         #expect(asked.status == 1)
-        #expect(asked.output.contains("not proved: a green run exists for `swift test --filter X` (filtered); --proved checks `swift test`"), "\(asked.output)")
+        #expect(asked.output.contains("not proved: a green run exists for `swift test --filter X` (filtered), not for `swift test`"), "\(asked.output)")
         #expect(!asked.output.contains("✔"), "\(asked.output)")
     }
 }

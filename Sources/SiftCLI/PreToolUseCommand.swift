@@ -186,6 +186,13 @@ struct PreToolUseCommand: ParsableCommand {
         if let rewritten = InPlaceBuildRewrite.decided(lookup, shell: shellText(command: command, payload: payload), payload: payload, in: directory, suppressions: suppressions, agent: agent, readingPermission: { runPermission(directory) }) {
             return rewritten
         }
+        // A line of several statements whose lookups are answered alone runs with those put on it as their calls; the window fold below would otherwise let it run whole.
+        let amending = Date()
+        if let amended = CompoundLineAmendment(payload: payload, context: context, directory: directory, ledger: ledger, suppressions: suppressions, agent: agent).decided(lookup, shell: shellText(command: command, payload: payload), timeBudget: timeBudget, readingPermission: { runPermission(directory) }, answerer: answerer) {
+            return amended
+        }
+        // What the amendment spent of the budget is not spent again below.
+        let timeBudget = max(0, timeBudget - Date().timeIntervalSince(amending))
         var lookup = lookup
         if let decided = ShellWindowHook(payload: payload, session: session, context: context, directory: directory, ledger: ledger, usage: usage, suppressions: suppressions).decided(routing: &lookup, shell: shellText(command: command, payload: payload)) {
             return decided
@@ -802,12 +809,9 @@ extension PreToolUseCommand {
     ///
     /// The calls are the ones the answer's own opening line names, spelled for Bash, so they name what the answer was computed from — a file by its path in the tree it resolved in — and carry `--root` where that tree is not the one the leg's directory stands in.
     private static func batchedLegNote(for answered: InPlaceAnswerer.Answered, of leg: InPlaceShape.Match) -> String? {
-        let openingLine = answered.reason.prefix { $0 != "\n" }
-        let calls = InPlaceAnswer.calls(inOpeningLine: openingLine) ?? answered.calls.map { "\(ProductName.current.binary) \($0.tool) \(ShellWord.quoted($0.target))" }
+        let calls = CompoundLineAmendment.commands(for: answered, runFrom: leg.directory)
         guard !calls.isEmpty else { return nil }
-        let ownTree = CallerRoot.root(forCallerIn: leg.directory).map(CanonicalPath.of)
-        let rooting = ownTree == CanonicalPath.of(answered.root) ? "" : " --root \(ShellWord.quoted(answered.root))"
-        let named = calls.map { "`\($0)\(rooting)`" }.joined(separator: ", ")
+        let named = calls.map { "`\($0)`" }.joined(separator: ", ")
         // A `cat`, a line window or a `sed` range is a read; a grep of a file or a tree is a search.
         let what = leg.calls.allSatisfy { call in
             if case .memberRange = call {

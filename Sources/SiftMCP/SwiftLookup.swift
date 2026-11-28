@@ -70,6 +70,14 @@ public enum SwiftLookup: Sendable, Equatable, Codable {
 }
 
 public extension SwiftLookup {
+    /// The events scoring this lookup as answered in place where the hook's log records amending its line, or none unless it is a cold one or one run whole for its other statements: the line ran with the answered leg swapped for the index call, so its ordinary result is the index serving the lookup.
+    var eventsAnsweredByAmendment: [TranscriptEvent] {
+        switch self {
+        case .cold, .batched: [.lookupRetracted(self), .lookup(.indexed), .answeredInPlace]
+        default: []
+        }
+    }
+
     /// This lookup as scored where the hook's suppression log records letting its call run under `why`: a cold one becomes ``batched(file:)`` for a line run whole, and ``withheldOnWorth(rule:)`` under the rule a judgement of worth names; any other lookup, or any other withholding, is left as it is.
     func scored(letThroughAs why: InPlaceAnswerer.Withholding) -> SwiftLookup {
         guard case let .cold(file, missed) = self else { return self }

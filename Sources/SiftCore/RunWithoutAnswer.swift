@@ -161,6 +161,7 @@ public extension RunWithoutAnswer {
         lines.append("")
         lines.append(contentsOf: runLines(without, named: "without the change"))
         lines.append(contentsOf: runLines(with, named: withName))
+        lines.append(RunWithoutTotals(answer: self, headline: lines[0]).line)
         lines.append("")
         lines.append(receipt(answerLines: lines.count + 1, paths: paths))
         let text = lines.joined(separator: "\n")
@@ -609,7 +610,7 @@ extension RunWithoutAnswer {
     }
 
     /// The tests left once those the change never touched are folded away: the ones the listing names, and the ones the headline and ``proven`` count.
-    private func survivors(_ tests: [TestLine]) -> [TestLine] {
+    func survivors(_ tests: [TestLine]) -> [TestLine] {
         tests.filter { !isUntouched($0) }
     }
 

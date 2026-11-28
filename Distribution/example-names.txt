@@ -224,6 +224,7 @@ FileHandle
 FileManager
 FileNotFoundError
 FixIt
+FlagConflictTests
 FlaggedCard
 FloatLiteralType
 FmtTests
@@ -386,6 +387,7 @@ PadKit
 PalletTests
 ParcelGateway
 ParcelKit
+ParseRunOnlyTests
 PartiallyGenerated
 PlaceholderView
 PlainA
@@ -441,6 +443,7 @@ RenamedObjCTests
 ReportProducer
 ResultCache
 ResultCacheEraseTests
+RunHookRewritesTests
 RunOutput
 RunningBuildsAndTests
 SDKStatCaches

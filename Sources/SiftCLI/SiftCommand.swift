@@ -25,6 +25,7 @@ struct SiftCommand: AsyncParsableCommand {
                 AffectedCommand.self,
                 RunCommand.self,
                 TestCommand.self,
+                SimCommand.self,
                 ResetCommand.self,
                 FlakesCommand.self,
                 AuditCommand.self,

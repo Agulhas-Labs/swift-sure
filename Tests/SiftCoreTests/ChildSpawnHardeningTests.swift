@@ -19,6 +19,7 @@ struct ChildSpawnHardeningTests {
         "RedactedCall.swift",
         "ShapeFlagVocabulary.swift",
         "PipedBuildFailure.swift",
+        "ReadOnlyStatement.swift",
     ]
 
     private static var sources: URL {

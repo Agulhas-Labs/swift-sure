@@ -43,9 +43,10 @@ Five flags answer or preview the questions:
 
 The default install is the full set. With `--run-only`, Claude Code gets only the hooks that rewrite a build or test
 into `swift-sure run --` and report its diagnostics, and the stop gate; Cursor and Codex get the same rewrite and
-diagnostics, with no MCP server and no session-start hook. The index adds about 1.2k tokens of tool
-definitions to every session; it paid for itself on longer work in a large codebase and showed no detectable difference
-on short lookups. Re-running with or without `--run-only` switches the mode.
+diagnostics, with no MCP server and no session-start hook. The index adds about 1,250 tokens (the tool definitions,
+the session primer and the rule) to the start of every session; on the 0.4.6 candidate it made longer work in a large
+private app a pooled 13.5% cheaper and showed no detectable difference on short lookups and fixes (`Benchmarks/RESULTS-0.4.6.md`).
+Re-running with or without `--run-only` switches the mode.
 
 With no terminal to ask on, it installs nothing unless `--yes`, `--all` or `--agent` says what to install
 into, and says so. One agent's failure is reported and the others still install. It ends with a summary of
@@ -87,10 +88,11 @@ removes it, by how it was installed. To remove only the hooks, use `swift-sure u
 
 ## Cursor (experimental)
 
-Support for Cursor is experimental until its live test is finished.
+Support for Cursor is experimental: it was used for one whole session on Cursor Agent CLI 2026.10.16, and the IDE
+was probed only for allowed calls.
 
 **What is written:** two files and nothing else. `~/.cursor/mcp.json` holds the MCP server, and
-`~/.cursor/hooks.json` holds the `sessionStart`, `preToolUse` and `postToolUse` hooks. A `.bak-swift-sure` copy of
+`~/.cursor/hooks.json` holds the `sessionStart`, `preToolUse`, `postToolUse` and `postToolUseFailure` hooks. A `.bak-swift-sure` copy of
 a file is kept before any rewrite, and entries that are not SwiftSure's are left alone.
 
 **The one manual step:** restart Cursor.

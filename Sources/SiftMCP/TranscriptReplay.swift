@@ -79,6 +79,7 @@ public struct TranscriptReplay {
         let loggedLetThrough = suppressionLog.map { SuppressionLog.callsLetThrough(in: $0) } ?? [:]
         let stoodAside = suppressionLog.map { SuppressionLog.callsStoodAside(in: $0) } ?? [:]
         let answeredCalls = suppressionLog.map { AnsweredLog.calls(in: AnsweredLog.fileURL(besideSuppressionLog: $0)) } ?? []
+        let amendedCalls = suppressionLog.map { SuppressionLog.callsAmended(in: $0) } ?? []
         var contexts: [ContextReplay] = []
         for (index, session) in sessions.enumerated() {
             let agents = snapshot.subagents(of: session)
@@ -95,6 +96,7 @@ public struct TranscriptReplay {
                 loggedLetThrough: loggedLetThrough,
                 stoodAside: stoodAside,
                 answeredCalls: answeredCalls,
+                amendedCalls: amendedCalls,
                 snapshot: snapshot
             )
             for (url, isSubagent) in [(session, false)] + agents.map({ ($0, true) }) {
@@ -281,7 +283,8 @@ public struct TranscriptReplay {
                 belowFloor: probes.belowFloor,
                 couldAnswer: probes.couldAnswer,
                 memberExists: probes.memberExists,
-                answeredCalls: probes.answeredCalls
+                answeredCalls: probes.answeredCalls,
+                amendedCalls: probes.amendedCalls
             )
             if line.range(of: Data(#""type":"user""#.utf8)) != nil, line.range(of: Data(#""type":"tool_result""#.utf8)) == nil,
                let object = try? JSONSerialization.jsonObject(with: line) as? [String: Any],

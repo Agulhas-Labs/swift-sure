@@ -133,7 +133,8 @@ struct TranscriptFixture {
             timeZone: .current,
             datesEveryLookup: false,
             loggedLetThrough: suppressionLog.map { SuppressionLog.callsLetThrough(in: $0) } ?? [:],
-            answeredCalls: suppressionLog.map { AnsweredLog.calls(in: AnsweredLog.fileURL(besideSuppressionLog: $0)) } ?? []
+            answeredCalls: suppressionLog.map { AnsweredLog.calls(in: AnsweredLog.fileURL(besideSuppressionLog: $0)) } ?? [],
+            amendedCalls: suppressionLog.map { SuppressionLog.callsAmended(in: $0) } ?? []
         )
         return TranscriptAudit.scan(transcript, label: "fixture", session: "fixture", isSubagent: false, options: options, snapshot: snapshot).tally.scored
     }

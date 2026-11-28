@@ -169,6 +169,20 @@ Commands that run the toolchain and report what happened.
 
 - **Mentioned in:** README, Guide §4, §10, §11, §12, SwiftSure.md, DocC (RunningBuildsAndTests).
 
+### `swift-sure sim`
+
+- **Does:** Slims, restores or reports on one simulator you name: `sim slim` switches off the services the runtime's profile lists and the project does not need, from the device's next boot, with the decision and the wording `swift-sure test` gives its shards; `sim stock` puts back exactly what that wrote; `sim status` says which the device is, and for a booted device what the runtime reports. `slim` and `stock` refuse a booted device. `sim slim` takes the device's UDID and `--scheme` (the scheme whose app's declarations decide what is kept), `--project` or `--workspace` (where the scheme lives) and `--require` (exit 1 where the device is left stock, instead of 0); `stock` and `status` take the UDID. Each writes one usage line carrying the verdict; `status` of a booted device adds its process count and footprint (MB).
+- **Flags:** none of its own: the three subcommands carry them.
+- **Needs a build:** no (`sim slim` reads the project's build settings).
+- **Typical time:** Not measured here.
+- **Sample:**
+
+  ```
+  11111111-2222-3333-4444-555555555555: slim at next boot: 3 of 4 services off (iOS 27.0, profile v1, bundled), kept for the project: nothing
+  ```
+
+- **Mentioned in:** none yet.
+
 ## Setup and health of the index
 
 ### `swift-sure index`
@@ -308,7 +322,7 @@ Installing SwiftSure into an agent, checking it, and the server it runs.
 - **Sample:**
 
   ```
-  {"id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"version":"0.4.5","name":"swift-sure"}},"jsonrpc":"2.0"}
+  {"id":1,"result":{"protocolVersion":"2024-11-05","capabilities":{"tools":{}},"serverInfo":{"version":"0.4.6","name":"swift-sure"}},"jsonrpc":"2.0"}
   ```
 
 - **Mentioned in:** Guide §3, §4, §11, DocC (Installing, Troubleshooting).
@@ -361,7 +375,7 @@ Installing SwiftSure into an agent, checking it, and the server it runs.
   claude hooks: pass — registered for SessionStart, SubagentStart, PreToolUse, PostToolUse, PostToolUseFailure, Stop, SubagentStop
   claude server: pass — swift-sure — ~/.local/bin/swift-sure mcp
   claude binary: pass — ~/.local/bin/swift-sure runs
-  claude version: pass — registered 0.4.5, running 0.4.5
+  claude version: pass — registered 0.4.6, running 0.4.6
   claude hook SessionStart: pass — exit 0, silent
   claude hook SubagentStart: pass — exit 0, silent
   ```

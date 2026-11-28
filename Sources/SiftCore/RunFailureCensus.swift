@@ -54,6 +54,10 @@ public struct RunFailureCensus: Sendable {
     ///
     /// What it cannot recover is what the log never said: Swift Testing prints `ZonePickTests.swift:13:9` and no directory, so a run reported entirely through it counts filenames because filenames are all there were. That is the limit of the input rather than of the count.
     public let fileCount: Int
+    /// How many distinct tests those failures belong to, where one test recorded more than one of them; `nil` where every failure is a test of its own.
+    ///
+    /// Present only when it differs from ``count``, so a header over failures that are all different tests reads as it always has.
+    public var testCount: Int?
     /// How many failures landed in a file the working tree has changed, or why that could not be established.
     public let inChangedFiles: ChangedFileCount
 }
@@ -140,12 +144,28 @@ public extension RunFailureCensus {
         _ failures: [Failure],
         message: (Failure) -> String,
         path: (Failure) -> String?,
+        test: ((Failure) -> String?)? = nil,
+        identity: ((Failure) -> String)? = nil,
         changedFiles: RunChangedFiles
     ) -> RunFailureCensus {
         var occurrences: [RunFailureSignature: [Int]] = [:]
         var files: Set<String> = []
         var changed = 0
+        var tests: Set<String> = []
+        var alone = 0
+        var aloneIdentities: Set<String> = []
+        var repeatedAlone = false
         for (position, failure) in failures.enumerated() {
+            if let test {
+                if let key = test(failure) {
+                    tests.insert(key)
+                } else {
+                    alone += 1
+                    if let identity, !aloneIdentities.insert(identity(failure)).inserted {
+                        repeatedAlone = true
+                    }
+                }
+            }
             let signature = RunFailureSignature(message: message(failure))
             occurrences[signature, default: []].append(position)
             if let path = path(failure) {
@@ -164,6 +184,7 @@ public extension RunFailureCensus {
             count: failures.count,
             signatures: ranked,
             fileCount: files.count,
+            testCount: test != nil && !repeatedAlone && tests.count + alone < failures.count ? tests.count + alone : nil,
             inChangedFiles: tally(changed, against: changedFiles)
         )
     }
@@ -177,7 +198,7 @@ public extension RunFailureCensus {
     /// The noun is the caller's because the same arithmetic reads as *failures* over a test run and *errors* over a build, and a block that called its errors failures would be inviting the reader to look for a test that never ran.
     func measurements(of noun: String) -> String {
         [
-            Self.counted(count, noun),
+            testCount.map { "\(Self.counted($0, "failing test")) (\(count) issues)" } ?? Self.counted(count, noun),
             Self.counted(signatures.count, "signature"),
             Self.counted(fileCount, "file"),
             changedFiles,

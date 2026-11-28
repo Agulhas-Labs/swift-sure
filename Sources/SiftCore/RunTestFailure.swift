@@ -32,8 +32,10 @@ public struct RunTestFailure: Sendable {
     public let markedLines: [String]
     /// Whether ``message`` is the event stream's, put in place of a console line the run never relayed, so the entry says where it was read from.
     public let readFromStream: Bool
+    /// The test a Swift Testing issue belongs to — its name, arguments and file — so a test that recorded several issues is told from several tests that share a name; `nil` for every failure the parser did not read as one issue of a test, which is then a test of its own.
+    public let testKey: String?
 
-    public init(name: String, arguments: String? = nil, location: String?, message: String, note: String? = nil, closestLine: String? = nil, markedLines: [String] = [], readFromStream: Bool = false) {
+    public init(name: String, arguments: String? = nil, location: String?, message: String, note: String? = nil, closestLine: String? = nil, markedLines: [String] = [], readFromStream: Bool = false, testKey: String? = nil) {
         self.name = name
         self.arguments = arguments
         self.location = location
@@ -42,6 +44,7 @@ public struct RunTestFailure: Sendable {
         self.closestLine = closestLine
         self.markedLines = markedLines
         self.readFromStream = readFromStream
+        self.testKey = testKey
     }
 }
 
@@ -54,7 +57,7 @@ public extension RunTestFailure {
     func noting(_ note: String, apart: Bool = false, indent: String = "") -> RunTestFailure {
         let joined = self.note.map { "\($0)\(apart ? "\n" : " ")\(note)" } ?? note
         let marked = apart ? markedLines : markedLines + [indent + note]
-        return RunTestFailure(name: name, arguments: arguments, location: location, message: message, note: joined, closestLine: closestLine, markedLines: marked, readFromStream: readFromStream)
+        return RunTestFailure(name: name, arguments: arguments, location: location, message: message, note: joined, closestLine: closestLine, markedLines: marked, readFromStream: readFromStream, testKey: testKey)
     }
 
     /// The failure of an expectation once its whole `note` is held: carrying its closest line, and its note rebuilt where ``RunFailureCensus/droppingEchoes(message:note:)`` drops anything or ``RunFailureCensus/compactedHaystack(message:note:truncated:)`` compacts what is left, with how many lines past `cap` the rebuilt note left out (`nil` where the note streamed in stands).
@@ -79,11 +82,11 @@ public extension RunTestFailure {
 
     /// The same failure with `note` in place of the one it holds, ``markedLines`` as the log printed them.
     func withNote(_ note: String?) -> RunTestFailure {
-        RunTestFailure(name: name, arguments: arguments, location: location, message: message, note: note, closestLine: closestLine, markedLines: markedLines, readFromStream: readFromStream)
+        RunTestFailure(name: name, arguments: arguments, location: location, message: message, note: note, closestLine: closestLine, markedLines: markedLines, readFromStream: readFromStream, testKey: testKey)
     }
 
     /// The same failure carrying `closestLine`.
     func withClosestLine(_ closestLine: String) -> RunTestFailure {
-        RunTestFailure(name: name, arguments: arguments, location: location, message: message, note: note, closestLine: closestLine, markedLines: markedLines, readFromStream: readFromStream)
+        RunTestFailure(name: name, arguments: arguments, location: location, message: message, note: note, closestLine: closestLine, markedLines: markedLines, readFromStream: readFromStream, testKey: testKey)
     }
 }

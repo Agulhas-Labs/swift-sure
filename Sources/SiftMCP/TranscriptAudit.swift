@@ -361,6 +361,7 @@ public struct TranscriptAudit {
             loggedLetThrough: suppressionLog.map { SuppressionLog.callsLetThrough(in: $0, prefix: suppressionLogSize) } ?? [:],
             stoodAside: SuppressionLog.callsStoodAside(from: withheld),
             answeredCalls: suppressionLog.map { AnsweredLog.calls(in: AnsweredLog.fileURL(besideSuppressionLog: $0)) } ?? [],
+            amendedCalls: suppressionLog.map { SuppressionLog.callsAmended(in: $0, prefix: suppressionLogSize) } ?? [],
             keepsWindows: keepsWindows
         )
         // Every transcript to scan, in the order the sweep reports them: each in-scope session, then its subagents.
@@ -419,7 +420,7 @@ extension TranscriptAudit {
                 memberExists: options.memberExists,
                 loggedLetThrough: options.loggedLetThrough,
                 stoodAside: options.stoodAside,
-                answeredCalls: options.answeredCalls
+                answeredCalls: options.answeredCalls, amendedCalls: options.amendedCalls
             )
             // The day is read only when a finding on this line will carry it — re-parsing every line
             // for its timestamp would double the JSON work over transcripts that reach 60 MB.

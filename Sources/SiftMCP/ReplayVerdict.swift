@@ -11,6 +11,11 @@ public struct ReplayVerdict: Sendable, Equatable {
         "adviceTaken"
     }
 
+    /// The rule the hook names a line it amended in place by, a leg of it replaced with the index call, as its log and its `--verdict` line spell it.
+    public static var amendedLegs: String {
+        #function
+    }
+
     /// `in-place`, `allowed`, `amended` or `deny`, as the hook's own `--verdict` line spells it.
     public let token: String
     /// The rule that decided: the one the hook's verdict names, or ``logged(_:)`` of the one its suppression log records where the verdict names none of its own (`noLookup`).
@@ -37,7 +42,7 @@ public struct ReplayVerdict: Sendable, Equatable {
 
     /// Whether the hook would have answered the lookup in its refusal's place.
     public var recovers: Bool {
-        token == "in-place"
+        token == "in-place" || (token == "amended" && rule == Self.amendedLegs)
     }
 
     /// Whether this call is the advice being taken — an index call — rather than a lookup the hook judged.

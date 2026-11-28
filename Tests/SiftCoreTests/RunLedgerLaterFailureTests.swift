@@ -74,7 +74,7 @@ struct RunLedgerLaterFailureTests {
         let answer = ProvedRunAnswer(treeKey: Self.tree, command: "swift test", trust: .notProved(.laterRunFailed(age: 180, log: Self.redLog)))
         let lines = answer.text.split(separator: "\n").map(String.init)
 
-        #expect(lines.count == 2)
+        #expect(lines.count == 3)
         #expect(lines[1] == "✘ not proved — a later run of swift test on this tree's content failed 3m ago (run \(Self.redLog))")
         #expect(!answer.isProved)
         #expect(!answer.cannotTell)

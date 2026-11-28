@@ -3,8 +3,9 @@
 Status: runner and analysis built. Results: `RESULTS.md` (SwiftSure's own repository, 60 runs),
 `RESULTS-ios-app.md` and `RESULTS-ios-app-10.md` (a private 148k-line iOS app, 3 and 10 repeats), and
 `RESULTS-run-compression.md` (`swift-sure run` output against the raw log, no model), `RESULTS-live.md` (the hook
-live, with a compiler index), `RESULTS-single-call.md` (single-call answers) and `RESULTS-public-corpora.md`
-(the three public corpora of fieldwork-bench, 0.3.0 against 0.2.2).
+live, with a compiler index), `RESULTS-single-call.md` (single-call answers), `RESULTS-public-corpora.md`
+(the three public corpora of fieldwork-bench, 0.3.0 against 0.2.2) and `RESULTS-0.4.6.md` (the 0.4.6 candidate: long
+work, short work, and builds and tests with and without the index, under a rule written first).
 
 ## What it measures
 
@@ -200,6 +201,7 @@ cp <earlier Sift.md> .build/rule-ec096ea3.md
 sh Benchmarks/run.sh --rule-a .build/rule-ec096ea3.md --rule-b SwiftSure.md --repeats 3   # rule vs rule
 sh Benchmarks/run.sh --mod-b Distribution/mod --repeats 3   # mod vs no mod
 sh Benchmarks/run.sh --no-mcp-b --repeats 3   # arm B: swift-sure without its MCP server
+sh Benchmarks/run.sh --run-only-b --paths 6 --repeats 2   # arm B in run mode: build and test hooks only
 sh Benchmarks/run.sh --plugin-b Distribution/plugin --paths 6 --repeats 2   # plugin route vs installer route
 sh Benchmarks/run.sh --dirty-injection --task <answer-style task> --paths 6 --repeats 2   # the injected bug left uncommitted
 sh Benchmarks/run.sh --index-corpus --paths 6 --repeats 2   # every corpus clone already indexed by SwiftSure
@@ -238,6 +240,15 @@ stay, arm B's MCP config names no server, and lookups go through the `swift-sure
 on arm B's PATH). Arm B is valid only if the init event lists no MCP server and no SwiftSure tool, plus the usual
 SessionStart and no-foreign-hook checks; arm A is unchanged (with `--rule-a` it keeps its server). `session.json`
 records `mcp_b: false`, `fixed_overhead_estimates` leaves out `mcp_tools`, and `reparse` reads the flag back.
+
+`--run-only-b` measures arm B installed in run mode (`swift-sure install-hook --run-only`): only the build and test
+hooks are registered, so there is no MCP server, rule file, session primer or lookup hook. Arm B is valid only if the
+init event lists no MCP server and no SwiftSure tool and no SessionStart hook fired, plus the no-foreign-hook check;
+arm A is unchanged. Instead of the whole-file Read probe, the session first runs arm B's registered PreToolUse
+command on a `swift build` and halts unless it is rewritten to `run -- swift build`. `session.json` records
+`run_only_b: true` and `mcp_b: false`, `fixed_overhead_estimates` leaves out everything the install does not make,
+and `reparse` reads the flag back. Refused with `--rule-a`, `--mod-b`, `--plugin-b`, `--no-mcp-b`, `--rule-b` and
+`--index-corpus`.
 Refused with `--mod-b`.
 
 `--plugin-b <dir>` measures **the plugin route against the installer route**. Arm A is the installer route exactly

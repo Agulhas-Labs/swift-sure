@@ -86,7 +86,8 @@ public struct UsageLog: Sendable {
         readBytes: Int? = nil,
         located: [String] = [],
         miss: Bool = false,
-        parts: [MeasuredAnswer.Part] = []
+        parts: [MeasuredAnswer.Part] = [],
+        slim: SimSlim? = nil
     ) {
         var entry: [String: Any] = [
             "ts": ISO8601DateFormatter().string(from: Date()),
@@ -146,6 +147,11 @@ public struct UsageLog: Sendable {
         // (``DigestMiss``). Absent otherwise, so a line from before the field reads as no miss.
         if miss {
             entry["miss"] = true
+        }
+        // What a `sim` command found: its verdict and, for a booted device it measured, the memory. Absent for every
+        // other call, so a line from before the field decodes as before.
+        if let slim {
+            entry["slim"] = slim.object
         }
         // What each name of a target string answered as several served, so a later whole read is credited as the
         // separate calls would credit it (``DigestedFiles``). Absent for every other answer, so it decodes as before.

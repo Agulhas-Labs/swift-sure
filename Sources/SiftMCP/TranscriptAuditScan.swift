@@ -93,6 +93,9 @@ extension TranscriptAudit {
         /// The calls the hook's answered log says it answered in place, scored as an answer delivered as an error is whatever their result's flag says.
         var answeredCalls: Set<String> = []
 
+        /// The calls the hook's log says it amended in place, scored answered though their result is an ordinary one.
+        var amendedCalls: Set<String> = []
+
         /// Whether each scan keeps the windows it scored (`swift-sure scan-dump`), which the audit's own text never reads.
         var keepsWindows = false
     }

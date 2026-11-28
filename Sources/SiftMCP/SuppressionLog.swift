@@ -111,6 +111,24 @@ public struct SuppressionLog: Sendable {
         return calls
     }
 
+    /// The `tool_use_id`s of the calls the log at `fileURL` records amending in place (the amended-line rule): the line ran with a leg replaced by the index call, so the audit scores the lookup answered by the hook.
+    ///
+    /// Only an entry naming its call counts, and only the first `prefix` bytes are read where it is given.
+    public static func callsAmended(in fileURL: URL, prefix: Int? = nil) -> Set<String> {
+        guard let whole = try? Data(contentsOf: fileURL) else { return [] }
+        let data = prefix.map { whole.prefix($0) } ?? whole
+        let marker = Data("\"\(ReplayVerdict.amendedLegs)\"".utf8)
+        var calls: Set<String> = []
+        for line in data.split(separator: 0x0A, omittingEmptySubsequences: true) where line.range(of: marker) != nil {
+            guard let entry = try? JSONSerialization.jsonObject(with: Data(line)) as? [String: Any],
+                  entry["rule"] as? String == ReplayVerdict.amendedLegs,
+                  let call = entry["call"] as? String
+            else { continue }
+            calls.insert(call)
+        }
+        return calls
+    }
+
     /// The `tool_use_id`s of the calls the log at `fileURL` records the hook standing aside from — backing off, or an answer that ran out of time — each with the cause it logged.
     ///
     /// Apart from ``callsLetThrough(in:prefix:)`` because the two mean different things: every entry that reads back is a lookup scored out of `cold`, and these stay misses and only gain a name. Same rules otherwise: only an entry naming its call counts, the last wins, and only the first `prefix` bytes are read where it is given.

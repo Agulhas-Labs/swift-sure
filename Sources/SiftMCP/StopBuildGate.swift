@@ -67,6 +67,26 @@ public struct StopBuildGate {
 
     /// ``command(root:xcodebuild:standingIn:editing:)``, or where it names none, the first platform an iOS-only package declares, or `nil` where there is nothing to ask for.
     static func build(root: URL, xcodebuild: (command: String, directory: String?)?, standingIn cwd: String?, editing files: [String] = []) -> Build? {
+        if xcodebuild?.directory == nil, FileManager.default.fileExists(atPath: root.appendingPathComponent("Package.swift").path) {
+            let owners = XcodeProjectOwner.projects(of: files, under: root)
+            if !owners.isEmpty {
+                let rest = files.filter { owners[$0] == nil }
+                let others = rest.isEmpty ? nil : plain(root: root, standingIn: cwd, editing: rest)
+                return .owned(others: others.map { OwnedByOthers(build: $0, files: rest) }, projects: ownedProjects(files: files, owners: owners))
+            }
+        }
+        return plain(root: root, xcodebuild: xcodebuild, standingIn: cwd, editing: files)
+    }
+
+    /// The projects the owned files fall in, in path order, each with the files of it that were edited.
+    private static func ownedProjects(files: [String], owners: [String: String]) -> [OwnedProject] {
+        Dictionary(grouping: files.filter { owners[$0] != nil }, by: { owners[$0] ?? "" })
+            .map { OwnedProject(path: $0.key, files: $0.value) }
+            .sorted { $0.path < $1.path }
+    }
+
+    /// ``build(root:xcodebuild:standingIn:editing:)`` for files no Xcode project owns.
+    private static func plain(root: URL, xcodebuild: (command: String, directory: String?)? = nil, standingIn cwd: String?, editing files: [String]) -> Build? {
         if let named = command(root: root, xcodebuild: xcodebuild, standingIn: cwd, editing: files) {
             return .named(command: named.command, directory: named.directory)
         }
@@ -175,6 +195,22 @@ extension StopBuildGate {
     enum Build {
         case named(command: String, directory: String)
         case unspelled(platform: String)
+        /// Files an Xcode project owns, which `swift build` does not compile, and the build for the rest of the edited files where some are the package's.
+        indirect case owned(others: OwnedByOthers?, projects: [OwnedProject])
+    }
+}
+
+extension StopBuildGate {
+    /// The build for the edited files no Xcode project owns, and which they are.
+    struct OwnedByOthers {
+        let build: Build
+        let files: [String]
+    }
+
+    /// An Xcode project, by its path in the checkout, and the edited files it owns.
+    struct OwnedProject {
+        let path: String
+        let files: [String]
     }
 }
 
@@ -266,6 +302,9 @@ private extension StopBuildGate {
         case let .unspelled(platform):
             "A `\(ProductName.current.binary) run` of an earlier tree is in progress in this checkout; do not start another build beside it. "
                 + "Once it ends, " + platformNote(platform)
+        case let .owned(others, projects):
+            "A `\(ProductName.current.binary) run` of an earlier tree is in progress in this checkout; do not start another build beside it. "
+                + "Once it ends: " + ownedText(others: others, projects: projects)
         }
         return head + body + tail
     }
@@ -279,6 +318,8 @@ private extension StopBuildGate {
             "Run `\(command)` and fix what it reports before reporting done."
         case let .unspelled(platform):
             platformNote(platform)
+        case let .owned(others, projects):
+            ownedText(others: others, projects: projects)
         }
         return head + body + tail
     }
@@ -295,6 +336,32 @@ private extension StopBuildGate {
     static func platformNote(_ platform: String) -> String {
         "Package.swift declares \(platform) and not macOS, so `swift build` on this Mac may not build it. "
             + "Run the project's `xcodebuild … build` for a simulator destination through `\(ProductName.current.binary) run --` and fix what it reports before reporting done."
+    }
+
+    /// The ask for edits an Xcode project owns: that `swift build` does not compile them and the project's own build does, after the package's build where some edits are the package's.
+    static func ownedText(others: OwnedByOthers?, projects: [OwnedProject]) -> String {
+        let binary = ProductName.current.binary
+        var text = ""
+        if let others {
+            switch others.build {
+            case let .named(command, _):
+                text += "Run `\(command)` and fix what it reports. "
+            case let .unspelled(platform):
+                text += platformNote(platform) + " "
+            case .owned:
+                break
+            }
+        }
+        let clauses = projects.map { "\(names(of: $0.files)) \($0.files.count == 1 ? "belongs" : "belong") to the Xcode project \($0.path)" }
+        text += clauses.joined(separator: " and ") + ", which `swift build` does not compile. "
+        text += "Run \(projects.count == 1 ? "that project's" : "each project's") `xcodebuild … build` through `\(binary) run --` and fix what it reports before reporting done."
+        return text
+    }
+
+    /// The first three files by name, then an ellipsis where there are more.
+    private static func names(of files: [String]) -> String {
+        let names = files.map { URL(fileURLWithPath: $0).lastPathComponent }
+        return names.count > 3 ? names.prefix(3).joined(separator: ", ") + ", …" : names.joined(separator: ", ")
     }
 
     /// How many files the context changed, as a phrase, and the first three by name: Swift files where every one is Swift, build inputs once any is not.

@@ -20,6 +20,8 @@ struct ReplayProbes {
     var stoodAside: [String: StoodAside] = [:]
     /// The calls the hook's answered log records answering in place, read as the audit beside the replay reads them.
     var answeredCalls: Set<String> = []
+    /// The calls the hook's suppression log records amending in place, read as the audit beside the replay reads them.
+    var amendedCalls: Set<String> = []
     /// The transcripts as the audit beside the replay read them, cut at the sizes they had then, or nil to read each as it is now.
     var snapshot: TranscriptSnapshot?
 }

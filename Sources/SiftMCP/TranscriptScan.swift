@@ -26,6 +26,8 @@ public struct TranscriptScan {
     /// `stoodAside` is the cause the log records for each `tool_use_id` the hook let run while backing off, or after its answer ran out of time: a cold lookup made by one stays cold, scored as `stoodAside` once its result arrives, so the miss count never moves.
     ///
     /// `answeredCalls` is the `tool_use_id`s the hook's answered log records answering in place (``AnsweredLog``). A result for one of them takes the path an error-delivered answer takes whatever its error flag says, because the log is the proof it was SwiftSure's answer: a transport that hands the answer over as an ordinary result is scored exactly as the hook error it replaced, and the result's text is never read to decide.
+    ///
+    /// `amendedCalls` is the `tool_use_id`s the hook's suppression log records amending in place, by the rule it logs for such a line: the line ran with an answered leg replaced by the index call, and its result is an ordinary one, so the lookup is scored as one answered in place — indexed and answered, never cold or batched — without reading the result.
     public static func events(
         line: Data,
         state: inout TranscriptScanState,
@@ -34,7 +36,7 @@ public struct TranscriptScan {
         belowFloor: (String) -> Bool = DigestFloor.wouldServeSource,
         couldAnswer: @escaping (String, String?) -> Bool = { AdvisableName.couldAnswer($0, from: $1) },
         memberExists: @escaping (String, String, String?) -> Bool = { AdvisableName.couldAnswer(member: $0, of: $1, from: $2) },
-        loggedLetThrough: [String: InPlaceAnswerer.Withholding] = [:], stoodAside: [String: StoodAside] = [:], answeredCalls: Set<String> = []
+        loggedLetThrough: [String: InPlaceAnswerer.Withholding] = [:], stoodAside: [String: StoodAside] = [:], answeredCalls: Set<String> = [], amendedCalls: Set<String> = []
     ) -> [TranscriptEvent] {
         // The stamps describe the events of the line just returned, so each line starts with none: a caller that never drains them does not pile them up.
         state.correctionStamps = [:]
@@ -200,7 +202,8 @@ public struct TranscriptScan {
                 // scan run in between — scored it cold; the result is written after the verdict, and
                 // scores it again as what the log says it was. A call the hook stood aside from stays a miss,
                 // so it is scored again here alone, when its result arrives, and named for the cause.
-                if !failed, pending.counted, case .cold = pending.lookup, case let scored = pending.lookup.scored(byLog: id, letThrough: loggedLetThrough, stoodAside: stoodAside), scored != pending.lookup {
+                events += failed || !pending.counted || !amendedCalls.contains(id) ? [] : pending.lookup.eventsAnsweredByAmendment
+                if !failed, pending.counted, !amendedCalls.contains(id), case .cold = pending.lookup, case let scored = pending.lookup.scored(byLog: id, letThrough: loggedLetThrough, stoodAside: stoodAside), scored != pending.lookup {
                     events += [.lookupRetracted(pending.lookup), .lookup(scored)]
                 }
                 if failed {

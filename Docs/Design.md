@@ -278,7 +278,7 @@ no store; the newest unit wins between packages, and a package inside a nested c
 Such a store answers only for files inside its package, and so does an `xcodebuild` store in a nested
 package's own `.build` (the in-package DerivedData probe's, or one the in-tree walk finds there): a declaration
 outside it is resolved by another store or not at all, matched to the store's occurrences by its exact
-absolute path, never by a trailing one. `diff` and `affected` match such a declaration by written name, and
+absolute path, never by a trailing one. `affected` matches such a declaration by written name, and
 `where` refuses it as `outside the store's package (<Pkg>)`, with no build named. A `where` none of whose
 declarations lies inside takes the no-store path, its header reading `none (no index store covers these
 files; <Pkg>/.build answers only for files in <Pkg>)` and its note's only remedy `build the files' own
@@ -344,7 +344,7 @@ in-tree stores in path order — and every relation, reference and staleness jud
 that store alone, against that store's own build anchor; stores are never merged hit by hit. Where no
 primary exists, `where` answers from the in-tree stores alone (`in-tree store via .build/<dir>`), and
 nothing else changes: the primary is never replaced by an in-tree store, so `status`, the deletion
-ledger's seed, `affected` and `diff` see exactly the primary store, or none. The mode line names each
+ledger's seed, `affected` sees exactly the primary store, or none. The mode line names each
 in-tree store that answered (`index store via .build; in-tree store via .build/<dir>`) — **named the
 moment it owns a declaration, before that declaration's staleness is judged** — and each one still loading
 or failed to open; a declaration no open store resolves, while an in-tree store still loads, reads
@@ -366,7 +366,7 @@ whatever the file's date; a file a store covers but that was edited since keeps 
 and a file with no project owning it says nothing new. The hint is withheld while an in-tree store loads,
 when the primary is already a DerivedData store (a miss under it is the declaration, not the build), or
 when the walk was cut short; the generic "build one" advice is dropped when a hint is present, so one
-answer never says two things that could disagree. `digest`, `search`, `affected` and `diff` read the
+answer never says two things that could disagree. `digest`, `search` and `affected` read the
 primary store only.
 
 **A file's occurrences are read only from the units that describe it as it stands.** A store keeps a unit
@@ -566,12 +566,12 @@ empty verdict or a `used by` tally names them as it names unbuilt test files: `;
 which is not built` after `recorded in the store`, and `N production, a lower bound (target Extra not built)`.
 `affected` names no target: it asks about no single name, and its limits lines say what it cannot see. Both
 kinds of `partial`
-outrank `fresh, N declarations not found` and yield to `stale`. `affected` and
-`diff`'s reaching tests then also walk the declarations the store did answer for by written name, keeping
+outrank `fresh, N declarations not found` and yield to `stale`. `affected`'s
+reaching tests then also walk the declarations the store did answer for by written name, keeping
 only tests in those files, marked `name match`, under one line naming the files' count and, for SwiftPM's
 store, the build that adds them (`swift-sure run -- swift build --build-tests`). Every SwiftPM build command
 this tool recommends for a store carries `--build-tests` for the same reason. Where a test build ran (some
-test file has a unit), `affected` and `diff` set aside a unit-less test file whose module no store holds a
+test file has a unit), `affected` sets aside a unit-less test file whose module no store holds a
 single unit for when it sits in another project: the deepest directory enclosing it that holds a build file
 of its own (a `Package.swift`, an XcodeGen spec, an `.xcodeproj`, as `ModuleResolver` finds them) is not
 the store's project, which for SwiftPM's store is the root package and otherwise any project some store
@@ -718,7 +718,7 @@ still stands, and the heading names how many of its own rows it is disowning.
 ### Proposed: per-file freshness
 
 **Status: approved; built.** Built in 0.1.4: the per-file judge, the refusals and scan that use it, the
-per-kind stale header, and `affected`, `diff` and `status`; the instance `buildAnchor` is gone and `status`
+per-kind stale header, and `affected` and `status`; the instance `buildAnchor` is gone and `status`
 keeps the store-wide anchor. The contract change is the *Amendment: per-file freshness* at the end of
 [AnswerContract.md](AnswerContract.md), in force. It replaced three statements: "the newest unit is one file,
 not a whole build" as the anchor of every judgement (*Semantics*), the `stale (…)` wording of the
@@ -831,7 +831,7 @@ rows are in such changed files (no refusal), one note under the header names the
 then `+N`: `not compiled by the last build: <Module> — build it for current rows`. The note is absent
 whenever no counted file changed before the store's newest unit, which is every answer after a full build.
 
-**`affected` and `diff` judge by the same rule**, through the same judge: the semantic walk's two
+**`affected` judges by the same rule**, through the same judge: the semantic walk's two
 comparisons with the store anchor, the stale files and the wrapper-site check
 (`WrapperAttributeSites`) go through it, as do two more readers of the anchor: `SameNamedTypes.swift:338`,
 which builds its own `OccurrenceFreshness`, and `AffectedRenderer.afterEditSeeds` (:502-506), which compares
@@ -960,7 +960,7 @@ existing one). The five suites, and what each pins:
 | `NewFileRefusalTests` | the declaring file: a declaration in a partial build's skipped, edited file is refused naming its module, with the SwiftPM command for SwiftPM's store and the `the last build did not compile <Module>` clause for an Xcode store; a declaration in a new file is refused and the judge puts its file in the new set, not the changed one; one in a unit-less file a build since its change left out reads `fresh, 1 declaration not found in the store`; a unit-less edited file in a nested project no store builds is not refused; a definition recorded only in a deleted file never resolves a declaration the tree holds |
 | `StaleKindsHeaderTests` | the header and the rows: the three example headers above, byte for byte, from the fixtures they describe; every singular, plural and mixed form of the header table, in the order changed, deleted, new; the fold names one path and never two; marked rows sort after current ones, in a section heading counting them in the same order; a file cited by two stores is counted once, under the worse kind; a declaration in a new file is counted `new`, not `changed`; the `not compiled by the last build` note appears after a partial build and not after a full one; a new file writing the name only in a string is neither listed nor counted |
 | `PartialBuildScanTests` | the scan: a file edited before a partial build that skipped it is scanned; the by-name lines' file is in the judge's set for its kind (its count is pinned in step 4); the not-in-the-store line is headed `new since last build` |
-| `PartialBuildAffectedStatusTests` | the other readers: an `affected` refusal after a partial build; `afterEditSeeds` after a partial build seeds a skipped file's refusal; `diff`'s stale files and `WrapperAttributeSites` judged by the judge after the same build; `status` after it reads `fresh` and its note names the help topic that lists the case (`swift-sure help answers`) |
+| `PartialBuildAffectedStatusTests` | the other readers: an `affected` refusal after a partial build; `afterEditSeeds` after a partial build seeds a skipped file's refusal; the stale files and `WrapperAttributeSites` judged by the judge after the same build; `status` after it reads `fresh` and its note names the help topic that lists the case (`swift-sure help answers`) |
 
 The suites' names go in the brief given to whoever builds the change, so the example-name list gains each with the code that declares
 it. Gate, beyond the suites and the full run: `where` wall time on this repository, from the CLI on a warm
@@ -986,7 +986,7 @@ for a ruling rather than shipping.
    last build`, and reports its by-name files as counted. Pins: `PartialBuildScanTests`.
 4. **The axis.** `SemanticAxis.stale` carries a count per kind and the one path; `staleDetail` renders the
    forms and the fold; `staleByFileState` shares it. Pins: `StaleKindsHeaderTests`.
-5. **`affected`, `diff` and `status`.** `AffectedRenderer`'s semantic walk, `WrapperAttributeSites` and
+5. **`affected` and `status`.** `AffectedRenderer`'s semantic walk, `WrapperAttributeSites` and
    the stale files go through the judge, as do `SameNamedTypes.swift:338` and `AffectedRenderer.afterEditSeeds`; the instance
    `buildAnchor` was deleted here (it is gone); the `status` note names the help topic that lists the partial-build case (`swift-sure help answers`). Pins:
    `PartialBuildAffectedStatusTests`.
@@ -1366,8 +1366,8 @@ the one thing removed is the second call the list forced. The list stands where 
 more, where any one of them cannot be sliced (unreadable, an empty range), and where an `--offset` is
 passed, which names a place in one body and so needs one declaration. The repository-wide parse-error
 banner leads the served answer as it leads the list, since both state a count; the per-file banners lead
-it once for every file touched. A type's own ambiguity, `Type.deinit`'s `#if` branches and `diff`'s
-member answer keep their lists. Nothing that reads an answer back changes: a `Type.member` answer is
+it once for every file touched. A type's own ambiguity and `Type.deinit`'s `#if` branches
+keep their lists. Nothing that reads an answer back changes: a `Type.member` answer is
 credited by the file declaring the type whichever form it takes (`DigestedFiles.locatesAsMember`), and
 each header prints the same `path:start-end` the list's line did. The list's own line drops its trailing
 location where the exact target already is that location (`digest F.swift:297-299 — func`, not the range
@@ -2384,7 +2384,7 @@ argument label only when one is written before its name: `subscript(slot: Int)` 
 `subscript(_:)`; `subscript(slot slot: Int)` is called `x[slot: 3]` and is `subscript(slot:)`. The index
 store names subscripts that way, so the parser does too, and `where Type.subscript` and
 `where Type.subscript(_:)` both resolve it. With no store there is no name-matched stand-in for a
-subscript, since its uses are `x[…]`, which spells no name to scan for; `where` and `swift-sure diff` say that,
+subscript, since its uses are `x[…]`, which spells no name to scan for; `where` says that,
 without the disclaimer of a name-matched list, which over a subscript alone describes a match that never
 ran.
 
@@ -2423,8 +2423,6 @@ nothing, and deleting it changes a saved format.
   storage it generates, and the store records its uses at the attribute, so the row reads
   `didSet of watched (moved by a macro)`, never the generated `didSet:_watched`; the line under the section
   says what that leaves out, and `--refs` drops the attribute's line.
-- `swift-sure diff` lists a changed property's uses from the store the same way, marks a use through a sibling
-  `via $flag`, and says the same of what it cannot see.
 
 **An enum case is named, never read, and called only where a payload is built.** The store records every
 use of a case (`.fast`, `Mode.fast`, `case .fast:`, `if case .fast = x`, a comparison) on the case's own
@@ -2433,8 +2431,7 @@ values (`.value(3)`) adds a call, and matching one does not. So neither a call q
 query sees a case whole. Its section is headed "uses of X", one row per line with no access mark (a
 pattern and an expression are both plain references), counted in build units as a property's are; its
 empty case is "no uses of X recorded in the store", with what synthesized code does beside it
-(`CaseIterable`'s `allCases` and a raw value's `init(rawValue:)` reach a case with nothing recorded);
-`swift-sure diff` lists a removed or changed case's uses the same way. The store names a case with associated
+(`CaseIterable`'s `allCases` and a raw value's `init(rawValue:)` reach a case with nothing recorded). The store names a case with associated
 values as it names a function — `case value(Int)` is `value(_:)`, `case pair(left: Int, right: Int)` is
 `pair(left:right:)` — so the parser does too; `where Mode.value` and `where Mode.value(_:)` both resolve
 it, and a digest's `cases (N):` line spells the same names, so the name a digest shows is the name `where`
@@ -2615,7 +2612,7 @@ callee is spelled with compound labels equal to one of theirs. Overloads keep wh
   Held for every struct declaring the property, it is judged by each before it is said, and its flag
   names only the structs whose memberwise init may take it: judged by the first struct alone, one that
   struct could not take was left out of `where size --refs` while `where Pair.size --refs` listed it.
-- With a fresh store, `where` and `diff` answer a wrapper's initializer from the store and add a
+- With a fresh store, `where` answers a wrapper's initializer from the store and adds a
   name-matched block of the `@Box` sites the store records no call at, kept only where the store's own
   facts back them. A call is kept unjudged where a file those facts are read from was written since the
   build, and each such file is judged for the header, so the answer reads stale rather than "no callers"
@@ -2645,8 +2642,7 @@ callee is spelled with compound labels equal to one of theirs. Overloads keep wh
   does not name, as is a site qualified with a name the index cannot resolve or written inside a type whose
   superclass or protocol is outside the index. A qualified call of something else spelled like the type
   (a static function `Space.Gadget(…)`) is kept and noted as one the index reads as calling no init (`behind
-  a qualifier the index reads as Space, which declares no "Gadget", so may call no Gadget.init`). `swift-sure diff` matches a changed
-  initializer on its type's name the same way, unnarrowed.
+  a qualifier the index reads as Space, which declares no "Gadget", so may call no Gadget.init`).
 - **The receiver is judged only to keep a site.** A call that may be a method named on its type and given
   only its instance (the callee of another call, as in a curried `T.m(x)(…)`, or one unlabeled argument on
   a member of something that may be a type, which includes an array, dictionary or optional type spelled
@@ -2741,8 +2737,7 @@ callee is spelled with compound labels equal to one of theirs. Overloads keep wh
   `#selector`, or `T.f` handed to a call where `T` declares the function. Bare `f` or `x.f` reads as a
   same-named local or property and is not listed; `where` counts and shows them, one row per line, after
   the list of calls or, where nothing is listed, after the "no call spelled" line, so no line writing the
-  name leaves the answer and a function reached only that way never reads as unused, in `swift-sure diff` as
-  in `where`. Under a qualified query `where` judges a `T.f` or `T.f(x:)` handed on by its `T` exactly as
+  name leaves the answer and a function reached only that way never reads as unused. Under a qualified query `where` judges a `T.f` or `T.f(x:)` handed on by its `T` exactly as
   it judges a call on `T` (#834): one on another type the tree declares is that type's own, so it is
   dropped and counted on the line opening those uses (`but the name is written 20 times with no call, 2 on
   other types dropped, 18 kept, 17 on names the tree declares a type of only out of the site's sight (Widget ×17)`), and one whose `T`
@@ -3559,7 +3554,7 @@ more lines than it stood in for. Each example carries the declaration its locati
 fresh from disk, and marked `(syntactic)` on every line it qualifies — containment, never a claim about
 what the failing line *called*. The exception is a failure inside the very test named beside it: that
 heading carries the resolved path and the body's range, `name() — Tests/…/File.swift:10 (body :8-12)`, with
-no `in …` line and no tag. A lone failure is listed with no `N failures · N signatures` line above it.
+no `in …` line and no tag. A lone failure is listed with no `N failures · N signatures` line above it. A Swift Testing test that recorded several issues is one test: the first measurement then reads `1 failing test (2 issues)`, `3 failing tests (5 issues)`, and the test is listed once, its test line followed by each issue's message in the order recorded (a later issue at another line starts with its own `:<line> `); a later signature whose example is a test already listed prints no line for it. The parser keys an issue by test name and file, so two same-named tests in one file read as one; a failure of a parameterised case is never keyed, so parameterised cases are not grouped and print as they always did, and failures built any other way are never grouped.
 
 **A listing says a test's repeated output once** (#952). The `↳` lines beneath a failure are often the
 value its expectation interpolated, so three failing `#expect`s on one output string printed the same
@@ -4137,7 +4132,7 @@ underneath it records nothing. A green package-mode `swift-sure test` (§ *In a 
 proof of `swift test`. It has no single transcript, so its record carries `log: nil` and, instead, the run's
 token and shard count (`runToken`, `shards`; both `nil` on any other record, and no `writerFormat` bump, since an
 older sift that drops them only loses the wording): the receipt reads `run by swift-sure test --shards 3 (logs
-.swift-sure/runs/*run-*-r<token>.log)`, as does a later-run-failed refusal and the checkup's failed-run finding.
+.swift-sure/runs/*run-*-r<token>.log)`, as does a later-run-failed refusal.
 
 **A later red run on the same content revokes the proof.** A run of tests that ends anything but green —
 the wrapped command's nonzero exit, SwiftSure's own 4, 5 and 6, or an exit 0 that the rules above refuse to record
@@ -4225,7 +4220,7 @@ and `llvm-cov report`'s table 407 KB; the answer for a one-function change is a 
 **It runs the command as `run` does, with coverage on, then adds a section after the answer.** `--coverage`
 adds `--enable-code-coverage` where argv does not carry it; the run's own answer, receipt, proof and exit
 code are exactly those of the same argv without the flag. The section names each changed declaration — the
-same pairing `diff` does, working tree against `HEAD` (`--from <rev>`: against that commit), untracked
+working tree paired against `HEAD` (`--from <rev>`: against that commit), untracked
 files included — with the lines it answers for, how many of its executable lines ran, and the ranges that
 did not; one total line closes it. A type whose header changed does not also count the members that answer
 for themselves, and a declaration with no executable line says so rather than reading as covered. A changed
@@ -4245,8 +4240,7 @@ files in path order and ranges in line order, at most five, then `+N more` (`unc
 Bar.swift:7, +2 more`); it is left out when every executable line ran. `changed lines: none executable` reads where
 the change touched no executable line, and `changed lines: none measured` where changed files exist and the run
 measured none of them; a file not measured contributes to neither count and is named on its own line below, as
-before. A refused section has no such line, only its reason. `diff --coverage` renders the same line from the
-recorded counts, for the changed lines of the tree it pairs afresh.
+before. A refused section has no such line, only its reason.
 
 **The profile is read from the objects, not from SwiftPM's JSON.** SwiftPM (6.4) exports coverage for the
 first test bundle only: on a package with four test targets its JSON named the first bundle's twenty files
@@ -4286,13 +4280,9 @@ option is added to `test` and `test-without-building` wherever argv names no `-c
 its own. A failed run closes on one line saying so and naming `-collect-test-diagnostics on-failure`, which
 keeps the diagnostics; a passing run collects nothing either way and says nothing.
 
-**`diff --coverage` shows the last measured numbers only for the tree they measured.** Each measured run
-replaces one record, `.swift-sure/coverage.json`: the tree's content key, the command, and the line counts of the
-changed files only. `diff --coverage` pairs the working tree's change against `HEAD` afresh and renders it
-with the recorded counts where the content key is the recorded one — line counts describe file content, so
-the key alone decides. A different key is `coverage: stale —` naming both trees, no record is `coverage:
-none recorded`, and a changed file the record never looked at makes the whole record stale: never an old
-number. It takes no range and no `--member`.
+**Each measured run replaces one record, `.swift-sure/coverage.json`:** the tree's content key, the command, and
+the line counts of the changed files only. The `diff --coverage` that rendered it was removed with `diff`, and
+nothing reads the record now.
 
 `--coverage` is refused before anything runs on a command other than `swift test` or `xcodebuild`, beside
 `--disable-code-coverage` and `--skip-build` (coverage of binaries this run did not build cannot be tied to
@@ -4561,6 +4551,8 @@ lines, anchored so a quoted one is never read as real; under `-retry-tests-on-fa
 counted by its last attempt, with the failed attempts said beside it. Only the second run is filed in
 `run.jsonl`: the first ran a tree the caller does not have, and its expected failures would read in `flakes`
 as tests failing one run in two.
+
+**Every proof answer that ran a leg ends its verdict with one `totals:` line**, at column zero after the two runs' own lines (and last on the answer that stopped before the run with the change), so a script waiting on `^totals:` finds an end as it does on a plain run. It has two forms and never says `passed` or `failed` after the glyph, which a plain run's verdict reads: `totals: ✔ proved · 2 of 2 fail without the change and pass with it` (with ` · 1 named guard passes both ways` where guards were named), and `totals: ✘ not proved · without the change: 1 passed, 1 failed · with it: 2 passed, 0 failed`, where the glyph is the headline's (`✘`, `⚠` or `◇`) and each leg is `<p> passed, <f> failed`, `no test reported`, `did not build (no test ran)` or, for the run never made, `not run`.
 
 **The exit code is the answer's, for a script to act on**, not the second run's: `swift-sure run --without … &&
 …` has to tell a proof from a test that merely passed, and work that is not back from either.
@@ -5276,7 +5268,7 @@ could not determine, above the list** — reflection, selectors, string-keyed lo
 an override reached through its base, resources loaded by name, anything behind a macro, comments and
 string literals — closing on *a green run of only these tests is not a green suite*, and saying of an
 empty result that finding no reference is not evidence that nothing is affected. **A changed file resolves
-to the declarations the diff touched in it**, read by comparing both sides' parses as `diff` does, never by
+to the declarations the diff touched in it**, read by comparing both sides' parses, never by
 intersecting hunk line numbers with extents: a hunk's numbers refer to the old file for a deletion, and a
 deleted method has no extent to intersect. An added file counts in full. A removed or renamed declaration, or
 one whose signature changed, is seeded by its old name into the call-site walk, since a call left unedited can
@@ -5305,7 +5297,7 @@ suite calling the helper reaches the change through it; a test function and the 
 stops (#579). The bound is per changed file, not only per walk: a changed file outside the test files none of
 whose declarations reaches a test within it is walked on, through resolved references only, to the first hop
 that reaches one, and the answer says so beside the cap notes, naming the file and that hop, or that it reached
-none; the limits block's depth line and `diff`'s tests section, which both state the bound, name the exception. A file deep in a pipeline otherwise lists nothing at the default depth (measured on this repository: a
+none; the limits block's depth line, which states the bound, names the exception. A file deep in a pipeline otherwise lists nothing at the default depth (measured on this repository: a
 scope reader behind `where` sits five hops from its first test), while walking every file on would reach most
 of a suite; the walk-on is under the same expansion cap, which makes a capped answer not a strict superset of the one before the walk-on existed (a helper expanded early spends cap a later ordinary row would have used), and it never feeds the name-matched fallback, which past
 the bound would match far more than it narrows. **The freshness contract applies in
@@ -5349,8 +5341,8 @@ above the list, which holds of a resolved answer too), the counts of what was se
 `syntactic, lower bound` label of an after-edit walk, which also reaches a fresh store and so is not
 the warming clause's to replace.
 
-A lone `--from X` reads `X..HEAD`, the way `git diff X` does, and so differs from `swift-sure diff X`, which reads that
-commit's own change against its parent; the help names both and gives `--from X~1 --to X` as the spelling of the
+A lone `--from X` reads `X..HEAD`, the way `git diff X` does, not that commit's own change against its parent;
+the help says so and gives `--from X~1 --to X` as the spelling of the
 second. Each target's count, like the headline's, is the sum of what its rows stand for, a whole suite being every
 test the inventory declares in it, of either style: the inventory is read whenever a whole suite is reached, not
 only for an XCTest case. A Swift Testing suite also stands for the suites nested in it, whose ids its filter and
@@ -6050,7 +6042,7 @@ the server went away.
 restore it, and `SubagentStart` carries no such `source`. It is silent wherever the primer is. It states facts
 about the working tree and nothing about the conversation that was lost: the branch (or `detached HEAD at
 <hash>`); how far `HEAD` has moved from the default branch's merge base and how much of the tree is
-uncommitted; the declarations a `swift-sure diff`-style comparison finds changed since that merge base, capped at
+uncommitted; the declarations a comparison of both sides' parses finds changed since that merge base, capped at
 ten names with the rest counted; and the last `swift-sure run` recorded for this exact root within the last day,
 with its kind, verdict and age. It never carries what the compaction summary already carries.
 **Staleness is load-bearing, and it is time-based**: a verdict reads `tree has changed since` whenever
@@ -6062,7 +6054,7 @@ spot it does not pretend away. **The whole gather has a wall-clock deadline of 1
 hook's 5 s timeout, and the primer is emitted whether or not it finishes: past the deadline the block is left
 out entirely — never a partial one, since a run line without its staleness signals must not appear on its
 own. The declaration comparison has its own time, file-count and per-file size bounds, and reaching one drops
-to a bare file count with `swift-sure diff` named for the rest. Every fact is gathered independently, so one
+to a bare file count. Every fact is gathered independently, so one
 gatherer's failure drops only what it was going to say. It reads git, the last 256 KB of the run ledger and
 blob content directly, never opens a `SiftEngine` or an `IndexStore` (so a `/clear` can never trigger a
 rebuild), and runs every git with `GIT_OPTIONAL_LOCKS=0` so it never holds an `index.lock` another session's
@@ -6174,8 +6166,13 @@ can halve a red run's failure list; the note beside the line says the pipe was d
 an amendment that adds no prompt (the wrapping's permission check, `auto` or `bypassPermissions` mode or an allow
 rule covering the rewritten line; under Cursor, a prompt the line as written would not meet) and is never offered
 as advice: wherever it would ask, stand aside or reach a tree with no Swift, the line gets exactly the reading it
-had before, let through, its ledger entry unchanged. A line of several statements, or one run in the background
-(`… | tail -5 &`), keeps its old reading too.
+had before, let through, its ledger entry unchanged. A statement run in the background (`… | tail -5 &`) keeps
+its old reading too. On a line of several statements, each build or test statement piped only into trimmers is
+trimmed where `;`, a newline or the end of the line follows it, and one followed by `&&`, `||` or `&` keeps its
+pipe; every other byte of the line stays as written, and the line's raw builds are wrapped as a bare line's are.
+The whole line keeps its old reading where it carries a comment or a here-document, where any statement is a `set`
+or `trap`, where an `exit`, `return`, `$?` or `PIPESTATUS` follows a trimmed statement, or where it mixes a piped
+run with a piped raw build.
 
 **A piped build that fails is named after it ran** (#813). A build piped into anything else (`xcodebuild test …
 | xcbeautify`, `swift build | tee build.log`) is let through as written: the pipe is the caller's own
@@ -6745,6 +6742,12 @@ answer falls back to the ordinary reading** (`Match.ordinary`), so the compound 
 away. An `exec` anywhere on a line refuses every answer on it, since the shell is replaced by what it names.
 The usage log gets one line per call, as for every answer made of several calls, with the framing charged to
 the first.
+
+**An amended line counts as answered by the hook.** Where the hook replaces a leg of a compound line with the
+index call and lets the line run (a verdict of `amended`, logged under the rule `amendedLegs`), the transcript
+keeps the original command and an ordinary result. The audit reads the call's id from the suppression log's
+`amendedLegs` row (`SuppressionLog.callsAmended`) and scores its one lookup as an answer given in place:
+`indexed` and `answered`, never `cold` or `batched`. The replay reads the same verdict as a recovery.
 
 Everything else is refused
 as before, its call named rather than run: a use of a name rather than its declaration; several files, a glob,
@@ -7374,10 +7377,12 @@ doubled invocation of a possibly long command *and* the credibility of the next 
     not (and with at least one not located), with `echo <literal>` legs allowed between them, is folded leg by
     leg, printed in order as the shell would print it (an `echo` leg's line included), under one framing line
     naming each window (`window A.swift:a-b; window B.swift:c-d`), and weighed under the same thresholds on the
-    legs' sums. **A line with any other leg** (a grep, a whole read, any other command) is let through whole as
-    **`windowBeside`**: the hook cannot run part of a line, and the window's lines cannot be served without
-    running it. The audit counts it as a miss on the `batched` row under `cold`, as `otherStatementsRun` is, so
-    the answers such lines lost (their greps' and whole reads' digests) stay visible in the share. Statements
+    legs' sums. **A line with any other leg** (a grep, a whole read, any other command) runs whole: the hook
+    cannot run part of a line, and the window's lines cannot be served without running it. Where a leg on it
+    would be answered in place alone with one index call, the line runs amended with that leg replaced by the
+    call (**leg amendment**, below); otherwise it is let through as written as **`windowBeside`**. The audit
+    counts `windowBeside` as a miss on the `batched` row under `cold`, as `otherStatementsRun` is, so the
+    answers such lines lost (their greps' and whole reads' digests) stay visible in the share. Statements
     that print nothing and that the compound rules already reproduce (`cd`, an assignment, `export`, `unset`,
     `set`, a trailing `|| true`) are transparent (a bare `set`, a `set -o`/`+o` naming no option, and a bare
     `export` or `export -p` print the shell's state, so each is a leg beside the window, here and on the compound
@@ -7385,6 +7390,40 @@ doubled invocation of a possibly long command *and* the credibility of the next 
     weighed as if they were absent. `conflicted` and `parseError` on a window's file decide before
     `windowBeside`. A line joined by `||` (other than a trailing `|| true`) is `windowBeside`, and a teed line
     is `notExact`, since the fold runs nothing and the tee file would go unwritten.
+  - **Leg amendment.** On a line of two statements or more joined only by `;`, `&&` or line breaks, each leg
+    that alone would be answered in place with exactly one index call (the whole statement, one pipeline stage,
+    no window, nothing teed, inside the hook's time budget) is replaced on the line by that call spelled as a
+    command (`swift-sure digest 'Gizmo.spin(_:)'`, with `--root` where the answer's tree is not the leg's own),
+    every other byte kept, and the line goes back as an `updatedInput` rewrite with one `additionalContext`
+    sentence naming the legs answered from the index and saying that the identical original line re-run prints
+    them as written. The line's key is noted as a denial is, so that re-run is let through; each call is
+    noted in the ledger as an in-place answer's is, but no hook row goes on the usage log, since the call on the
+    line writes its own when the line runs and a second row would count it twice; the verdict reads `amended`, the terse calls, rule `amendedLegs`, and
+    one suppression row under `amendedLegs` carries the calls joined by `; `. **Window legs are not replaced**:
+    no call prints the lines a folded window prints. It goes out only where the calls add no prompt (`auto` or
+    `bypassPermissions`, or an allow rule covering each call) and no deny rule or unreadable settings file
+    speaks for the line. Left alone, with the reading they always had: a line with a build on it
+    (`RunAdvice`, whose refusal stands), a line answered whole, a line of windows alone (the fold's), a line
+    under Cursor, a line the ledger already allows a re-run of, a leg it allows a re-run of or a whole read of
+    a file this context holds, a line with a substitution, backtick, subshell or brace group, compound opener,
+    `exec`/`exit`, any other join (`||`, `&`), a `cd` that cannot be followed or a line the shell would not run
+    as written, and a line with no leg so answered. "Answered whole" is the reading the hook goes on to take:
+    the line's in-place reading leaves nothing else to print, where the line has no window this context has not
+    located (one whose windows it has all located is read as it would be without the fold), so a line such as
+    `cd /repo; cat Gizmo.swift; grep -n "func spin" -A12 Gizmo.swift` keeps its whole answer.
+    **A leg is replaced only where every leg before it keeps the tree** (`ReadOnlyStatement`, a closed list):
+    a `cd` the reader follows, an assignment alone, a literal `echo`/`printf`, a read the hook's own reading
+    takes as one (a window, or a grep, `rg`, `cat`, `head` or `tail` lookup), one of `ls`, `pwd`, `wc`, `true`,
+    `:`, `git` `status`/`diff`/`log`/`show`/`rev-parse`/`ls-files`/`blame` or `branch` with flags alone, and the
+    tool's own query commands (`digest`, `where`, `search`, `strings`, `status`, `help`, `affected`), each piped
+    into nothing but `head`, `tail`, `grep`, `wc`, `sort` or `uniq` and sending nothing to a file (a redirect to
+    `/dev/null` or into another stream is no file); or a leg already replaced. Any other leg — `builtin cd`,
+    `command cd`, `eval`, a sourced file, a branch switch or checkout, `git` with an option before its
+    subcommand, `git stash`, a generator, an edit, a function, a command writing a file — may move the shell or
+    change the tree the index answers for, so no leg after it is replaced; legs before it still are. **A leg
+    carrying any redirect is kept as written** (`2>/dev/null` included): the call put in its place would not
+    keep it. A lookup after a followed `cd` is resolved from where the `cd` moved, in the upstream lookup gate as
+    in the amendment, so `cd Sources && ls && grep -n 'func spin()' App/Gizmo.swift` is amended.
   - **Scoring.** The verdict line reads `in-place`, the call `window F.swift:a-b` (several joined by `; `),
     rule `commentsFolded`. `InPlaceAnswer.calls` parses `window F.swift:a-b` from the opening line, so the
     transcript scan and the replay count a fold as answered in place, like any in-place answer, and the

@@ -65,7 +65,8 @@ struct OtherStatementsRunTests {
                 usage: UsageLog(fileURL: usage),
                 suppressions: SuppressionLog(fileURL: log),
                 answerer: { match, gone, _ in InPlaceAnswerer.answer(match, serverGone: gone, timeBudget: InPlaceAnswerTests.roomy, backoff: backoff) },
-                serverPresence: { _, _ in false }
+                serverPresence: { _, _ in false },
+                runPermission: { _ in WrappedRunPermission(allowed: [], vetoed: []) }
             )
             return (decided.json, decided.verdict.line)
         }

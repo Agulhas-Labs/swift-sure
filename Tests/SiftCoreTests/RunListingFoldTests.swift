@@ -12,21 +12,19 @@ struct RunListingFoldTests {
     @Test
     func threeExpectationsOnOneStringEachSayItInOneLine() throws {
         let lines = Self.answer(logging: Self.containsLog(needles: ["alpha", "beta", "gamma"], lines: 12))
-        let start = try #require(lines.firstIndex { $0.hasPrefix("3 failures · 1 signature") })
+        let start = try #require(lines.firstIndex { $0.hasPrefix("1 failing test (3 issues) · 1 signature") })
         let clause = "(first of 12 lines — see the raw log)"
 
-        #expect(Array(lines[(start + 1)...].prefix(9)) == [
+        #expect(Array(lines[(start + 1)...].prefix(7)) == [
             "  render() — GizmoTests.swift:12:9",
             "    Expectation failed: output.contains(\"alpha\") → false output → \"line 1 of the rendered gizmo \(clause)",
             "    no line shares text with it",
-            "  render() — GizmoTests.swift:13:9",
-            "    Expectation failed: output.contains(\"beta\") → false output → \"line 1 of the rendered gizmo \(clause)",
+            "    :13:9 Expectation failed: output.contains(\"beta\") → false output → \"line 1 of the rendered gizmo \(clause)",
             "    no line shares text with it",
-            "  render() — GizmoTests.swift:14:9",
-            "    Expectation failed: output.contains(\"gamma\") → false output → \"line 1 of the rendered gizmo \(clause)",
+            "    :14:9 Expectation failed: output.contains(\"gamma\") → false output → \"line 1 of the rendered gizmo \(clause)",
             "    no line shares text with it",
         ])
-        #expect(lines.dropFirst(start + 10).first?.hasPrefix("totals:") == true)
+        #expect(lines.dropFirst(start + 8).first?.hasPrefix("totals:") == true)
     }
 
     /// An excerpt that is the first lines of the one printed above folds, and says how many lines its own excerpt runs to.

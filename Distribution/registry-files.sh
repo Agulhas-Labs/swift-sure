@@ -27,7 +27,7 @@ ORG=Agulhas-Labs
 REPO_NAME="$PRODUCT"
 ASSET="$PRODUCT-mcp-$VERSION.mcpb"
 URL="https://github.com/$ORG/$REPO_NAME/releases/download/v$VERSION/$ASSET"
-SERVER_DESCRIPTION="Swift code index for coding agents: type digests, symbol lookup, structural search."
+SERVER_DESCRIPTION="What broke, who calls it, and whether anything ran: Swift answers your AI agent can trust."
 # The format has no architecture field, so the bundle's description says it.
 DESCRIPTION="$SERVER_DESCRIPTION The bundle is arm64 only; an Intel Mac is not served by it."
 [ "${#SERVER_DESCRIPTION}" -le 100 ] || { echo "error: the registry description is over 100 characters" >&2; exit 1; }

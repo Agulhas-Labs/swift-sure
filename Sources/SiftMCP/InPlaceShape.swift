@@ -579,7 +579,7 @@ public struct InPlaceShape {
     /// Whether any stage of `statement` runs `exec`, which replaces the shell with the command it names, or `exit`, `return` or `logout`, which end it: nothing after one on the line runs, so no answer can say what the line printed.
     ///
     /// `builtin` and `command` in front, and a backslash that only defeats an alias, still run the same word.
-    private static func replacesTheShell(_ statement: String) -> Bool {
+    static func replacesTheShell(_ statement: String) -> Bool {
         ShellSyntax.segments(of: statement).contains { segment in
             let words = ShellQuery(segment).invocation.drop { $0 == "builtin" || $0 == "command" }
             guard let word = words.first else { return false }

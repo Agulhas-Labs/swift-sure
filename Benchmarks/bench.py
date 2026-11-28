@@ -591,16 +591,21 @@ def write_wrapper(sift_binary: str):
         alias.symlink_to(WRAPPER.name)
 
 
-def register_wrapped(env: dict, sift_binary: str, settings: Path, cwd: Path) -> dict:
+def register_wrapped(env: dict, sift_binary: str, settings: Path, cwd: Path, run_only: bool = False) -> dict:
     """`install-hook` through the wrapper into `settings`, every command in it repointed at the wrapper
     and then asserted to be the wrapper's, so no hook can run with the user's own home. Returns the settings.
 
     install-hook's --command repoints only the primer: every other hook and the status line name the
     binary the install ran as, which the wrapper's exec makes the real one. A command's first word is the
-    binary when it resolves (realpath) to `sift_binary`, whichever way the path is spelled."""
+    binary when it resolves (realpath) to `sift_binary`, whichever way the path is spelled. With `run_only`
+    the install is `install-hook --run-only`: the build and test hooks alone, so there is no primer to name."""
     settings.parent.mkdir(parents=True, exist_ok=True)
-    checked([WRAPPER, "install-hook", "--settings", settings, "--command", "%s session-start" % WRAPPER,
-             "--no-allow-run"], env=env, cwd=str(cwd), stdin=subprocess.DEVNULL)
+    if run_only:
+        arguments = ["--run-only", "--no-allow-run"]
+    else:
+        arguments = ["--command", "%s session-start" % WRAPPER, "--no-allow-run"]
+    checked([WRAPPER, "install-hook", "--settings", settings, *arguments], env=env, cwd=str(cwd),
+            stdin=subprocess.DEVNULL)
     registered = json.loads(settings.read_text())
     commands = []
     real_binary = os.path.realpath(sift_binary)
@@ -627,25 +632,28 @@ def register_wrapped(env: dict, sift_binary: str, settings: Path, cwd: Path) -> 
     return registered
 
 
-def preflight_install(env: dict, sift_binary: str):
+def preflight_install(env: dict, sift_binary: str, run_only: bool = False):
     """The install check on a throwaway settings file, before the corpus build, so a binary whose hooks
     cannot be pointed at the wrapper stops the run in seconds. Nothing it makes outlives it."""
     probe = WORK / "preflight"
     SCRATCH_HOME.mkdir(parents=True)
     try:
-        register_wrapped(env, sift_binary, probe / "settings.json", probe)
+        register_wrapped(env, sift_binary, probe / "settings.json", probe, run_only)
     finally:
         shutil.rmtree(probe, ignore_errors=True)
         shutil.rmtree(SCRATCH_HOME, ignore_errors=True)
 
 
-def install_sift(env: dict, sift_binary: str, rule: Path):
+def install_sift(env: dict, sift_binary: str, rule, run_only: bool = False):
     """The binary at project scope inside the corpus, as `install-hook` writes it, plus `rule` as the rule:
-    arm B's install, and arm A's too when --rule-a is given."""
+    arm B's install, and arm A's too when --rule-a is given. In run mode (`run_only`) the install has no rule
+    and no rules directory: `rule` is not read."""
     SCRATCH_HOME.mkdir(parents=True)
     settings = RUN / ".claude" / "settings.json"
-    registered = register_wrapped(env, sift_binary, settings, RUN)
+    registered = register_wrapped(env, sift_binary, settings, RUN, run_only)
     settings.write_text(json.dumps(registered, indent=2) + "\n")
+    if run_only:
+        return
     rules = RUN / ".claude" / "rules"
     rules.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(rule, rules / (PRODUCT.word + ".md"))
@@ -1033,14 +1041,17 @@ def session_price(context_series: list, output_tokens: int):
 
 
 def parse(stream: Path, arm: str, sift_on: bool = False, mod_name=None, mcp_expected: bool = True,
-          plugin_name=None) -> dict:
+          plugin_name=None, run_only: bool = False) -> dict:
     """Tokens, turns, sift use and the arm's validity, from one run's stream-json. Re-runnable on a kept
     stream without another model call. Arm B, and arm A when `sift_on` (a rule-vs-rule or mod-vs-no-mod
     session), is held to the sift-on checks; arm A otherwise to the sift-off ones. With `mod_name` (a
     mod-vs-no-mod session), arm B's init event must list that plugin and arm A's must not, and the sift use
     counts the Swift lookups made with built-in tools. With `plugin_name` (a plugin-vs-installer session) it
     does the same for the plugin, and arm B must also list its skill and a connected server of its own, in
-    the plugin's form (`plugin:<name>:<server>`, tools `mcp__plugin_<name>_<server>__…`), and no other."""
+    the plugin's form (`plugin:<name>:<server>`, tools `mcp__plugin_<name>_<server>__…`), and no other.
+    With `run_only` (arm B installed in run mode: the build and test hooks alone) the sift-on arm lists no
+    MCP server and no sift tools, and fires no SessionStart hook, since nothing of the session primer is
+    installed."""
     messages = read_stream(stream)
     init = next((m for m in messages if m.get("type") == "system" and m.get("subtype") == "init"), {})
     result = next((m for m in reversed(messages) if m.get("type") == "result"), {})
@@ -1115,6 +1126,15 @@ def parse(stream: Path, arm: str, sift_on: bool = False, mod_name=None, mcp_expe
             reasons.append("arm A fired hook events: %s" % ", ".join(sorted(hook_counts)))
         if mcp_calls or bash_sift:
             reasons.append("arm A invoked sift (%d MCP, %d Bash)" % (mcp_calls, bash_sift))
+    elif run_only:
+        if servers:
+            reasons.append("arm %s lists MCP servers: %s" % (arm, ", ".join(str(s.get("name")) for s in servers)))
+        if sift_tools:
+            reasons.append("arm %s lists sift tools" % arm)
+        if any(name.startswith("SessionStart") for name in hook_counts):
+            reasons.append("arm %s fired a SessionStart hook in run mode" % arm)
+        if foreign_hooks:
+            reasons.append("arm %s fired hooks that are not sift's: %s" % (arm, ", ".join(sorted(set(foreign_hooks)))))
     else:
         if mcp_expected:
             if not any(s.get("status") == "connected" for s in sift_servers):
@@ -1438,14 +1458,16 @@ def run_one(tasks: dict, task: dict, arm: str, repeat: int, position: int, optio
             else:
                 arm_env.update(options.mod_env)
         plugin_arm = options.plugin_b is not None and arm == "B"
+        run_only_arm = options.run_only_b and arm == "B"
         if sift_on:
             if plugin_arm:
                 # The plugin route installs nothing in the corpus: its hooks and server come from the plugin.
                 SCRATCH_HOME.mkdir(parents=True)
             else:
                 install_sift(arm_env, options.sift_binary,
-                             options.rule_b if arm == "B" or options.rule_a is None else options.rule_a)
-            if STORE.exists():
+                             options.rule_b if arm == "B" or options.rule_a is None else options.rule_a,
+                             run_only_arm)
+            if STORE.exists() and not run_only_arm:
                 (RUN / PRODUCT.config).write_text(json.dumps({"indexStorePath": str(STORE)}) + "\n")
                 # The copy above gives every corpus file a ctime after the build, and sift counts the later
                 # of mtime and ctime as a file's change (#464), so the store would read stale. The store was
@@ -1464,7 +1486,7 @@ def run_one(tasks: dict, task: dict, arm: str, repeat: int, position: int, optio
         settings = WORK / "settings.json"
         settings.write_text(json.dumps({"claudeMdExcludes": memory_excludes()}, indent=1))
         mcp = WORK / ("mcp-%s.json" % arm)
-        mcp_expected = not (arm == "B" and options.no_mcp_b)
+        mcp_expected = not (arm == "B" and (options.no_mcp_b or options.run_only_b))
         mcp.write_text(json.dumps(mcp_config(sift_on and not plugin_arm, mcp_expected), indent=1))
         prompt = WORK / "prompt.txt"
         prompt.write_text(prompt_text(tasks, task))
@@ -1498,7 +1520,7 @@ def run_one(tasks: dict, task: dict, arm: str, repeat: int, position: int, optio
         # The session's own time: the reap `limited` ends with (about 0.15 s, up to its bound) is harness time.
         wall = LAST_ENDED - started
         parsed = parse(stream, arm, sift_on, options.mod["mod_name"] if options.mod_b else None, mcp_expected,
-                       options.plugin["plugin_name"] if options.plugin_b else None)
+                       options.plugin["plugin_name"] if options.plugin_b else None, run_only=run_only_arm)
         if timed_out:
             parsed["valid"] = False
             parsed["invalid_reasons"].append("timed out after %ds" % options.timeout)
@@ -1665,6 +1687,51 @@ def probe_hook(base_path: str, sift_binary: str, rule: Path) -> dict:
         shutil.rmtree(state, ignore_errors=True)
 
 
+def run_hook_rewrites(stdout: str) -> bool:
+    """Whether a PreToolUse hook's stdout rewrites a Bash command into a `run -- swift build`: the
+    hookSpecificOutput's updatedInput.command carries the run wrapper. Anything else (no output, not JSON,
+    an allow with no rewrite) is False."""
+    try:
+        rewritten = json.loads(stdout)["hookSpecificOutput"]["updatedInput"]["command"]
+    except Exception:  # not the hook's JSON, or no rewrite in it
+        return False
+    return isinstance(rewritten, str) and "run -- swift build" in rewritten
+
+
+def probe_run_hook(base_path: str, sift_binary: str) -> dict:
+    """Proof that arm B's run-mode hook is live, before any model call: arm B installed with `--run-only` in
+    a clone of the template at the run path, and the registered PreToolUse command for Bash, run through a
+    shell with the wrapper first on PATH (as a session runs it), fed a `swift build`. The output must rewrite
+    it to a `run -- swift build`. The clone and the scratch home are gone when it returns."""
+    arm_env = clean_env(str(WRAPPER_DIR) + os.pathsep + base_path)
+    shutil.rmtree(RUN, ignore_errors=True)
+    shutil.rmtree(SCRATCH_HOME, ignore_errors=True)
+    try:
+        checked(["cp", "-c", "-Rp", TEMPLATE, RUN])
+        commit_corpus(clean_env(base_path))
+        install_sift(arm_env, sift_binary, None, run_only=True)
+        registered = json.loads((RUN / ".claude" / "settings.json").read_text())
+        commands = [hook.get("command") for entry in registered.get("hooks", {}).get("PreToolUse", [])
+                    if entry.get("matcher") == "Bash" for hook in entry.get("hooks", [])]
+        commands = [c for c in commands if isinstance(c, str)]
+        if not commands:
+            raise Halt("arm B's run-mode install registers no PreToolUse hook for Bash: %s" % json.dumps(registered))
+        command = commands[0]
+        payload = json.dumps({"session_id": "bench-run-hook-probe", "hook_event_name": "PreToolUse",
+                              "tool_name": "Bash", "tool_input": {"command": "swift build"}, "cwd": str(RUN),
+                              "permission_mode": "bypassPermissions"})
+        ran = subprocess.run(["sh", "-c", command], input=payload, capture_output=True, text=True, cwd=str(RUN),
+                             env=arm_env, timeout=600)
+        if ran.returncode != 0 or not run_hook_rewrites(ran.stdout):
+            raise Halt("arm B's run-mode hook is inert: `swift build` was not rewritten to `run -- swift build` by "
+                       "`%s` (exit %s)\n%s%s" % (command, ran.returncode, ran.stdout, ran.stderr))
+        rewrite = json.loads(ran.stdout)["hookSpecificOutput"]["updatedInput"]["command"]
+        return {"hook_live": None, "run_hook_live": True, "run_hook_command": command, "run_hook_rewrite": rewrite}
+    finally:
+        shutil.rmtree(RUN, ignore_errors=True)
+        shutil.rmtree(SCRATCH_HOME, ignore_errors=True)
+
+
 def probe_plugin_hook(base_path: str, directory: Path) -> dict:
     """Proof that the plugin's hook is live, before any model call: the plugin's own PreToolUse command, run
     through a shell with the wrapper first on PATH (as a session runs it), fed one whole-file Read of the
@@ -1707,13 +1774,26 @@ def probe_plugin_hook(base_path: str, directory: Path) -> dict:
         shutil.rmtree(SCRATCH_HOME, ignore_errors=True)
 
 
-def command_run(options):
+def check_flag_conflicts(options):
+    """Halt on flags that each change an arm, before anything is written."""
     if options.mod_b and options.rule_a:
         raise Halt("--mod-b and --rule-a each change arm A; give one, so the arms differ in one thing")
     if options.no_mcp_b and options.mod_b:
         raise Halt("--no-mcp-b and --mod-b each change arm B; give one, so the arms differ in one thing")
     if options.plugin_b and (options.rule_a or options.mod_b or options.no_mcp_b):
         raise Halt("--plugin-b changes both arms; it is refused with --rule-a, --mod-b and --no-mcp-b")
+    if options.run_only_b:
+        given = [flag for flag, value in (("--rule-a", options.rule_a), ("--mod-b", options.mod_b),
+                                          ("--plugin-b", options.plugin_b), ("--no-mcp-b", options.no_mcp_b),
+                                          ("--rule-b", options.rule_b), ("--index-corpus", options.index_corpus))
+                 if value]
+        if given:
+            raise Halt("--run-only-b installs arm B with no MCP server, rule or index; it is refused with %s"
+                       % ", ".join(given))
+
+
+def command_run(options):
+    check_flag_conflicts(options)
     options.plugin_b = mod_dir(options.plugin_b) if options.plugin_b else None
     options.plugin = plugin_record(options.plugin_b) if options.plugin_b else {}
     options.mod_b = mod_dir(options.mod_b) if options.mod_b else None
@@ -1781,7 +1861,7 @@ def command_run(options):
         "sift_version": options.sift_version, "sift_binary": sift_binary, "sift_binary_sha256": sha256(sift_binary),
         "sift_binary_mtime": datetime.fromtimestamp(os.path.getmtime(sift_binary), timezone.utc).isoformat(),
         **rule_record(options.rule_a, options.rule_b), **options.mod, **options.plugin,
-        "mcp_b": not options.no_mcp_b,
+        "mcp_b": not (options.no_mcp_b or options.run_only_b), **({"run_only_b": True} if options.run_only_b else {}),
         "claude_code_version": claude_version, "bash_tool_shell": BASH_TOOL_SHELL, "timeout_seconds": options.timeout, "budget_usd": options.budget,
     }
 
@@ -1798,7 +1878,7 @@ def command_run(options):
         WORK.mkdir(parents=True)
         DELETER = Deleter() if CHECK_REUSE else None
         write_wrapper(sift_binary)
-        preflight_install(clean_env(str(WRAPPER_DIR) + os.pathsep + base_path), sift_binary)
+        preflight_install(clean_env(str(WRAPPER_DIR) + os.pathsep + base_path), sift_binary, options.run_only_b)
         detail = {}
         run_paths = []
         for k in range(1, options.paths + 1):
@@ -1806,7 +1886,8 @@ def command_run(options):
             run_paths.append(str(RUN))
             built = materialise(tasks, source, env, WORK / ("warm.log" if k == 1 else "warm-%d.log" % k),
                                 options.index_corpus)
-            probed = probe_hook(base_path, sift_binary, options.rule_b)
+            probed = (probe_run_hook(base_path, sift_binary) if options.run_only_b
+                      else probe_hook(base_path, sift_binary, options.rule_b))
             if options.plugin_b:
                 probed.update(probe_plugin_hook(base_path, options.plugin_b))
             detail[str(k)] = {**built, **probed}
@@ -1818,8 +1899,9 @@ def command_run(options):
             record["path_detail"] = detail
         write_record()
         select_path(1)
-        record["fixed_overhead_estimates"] = fixed_overhead(clean_env(str(WRAPPER_DIR) + os.pathsep + base_path),
-                                                            options.rule_b)
+        # A run-only arm installs no server, primer, rule or index, so there is no fixed start to estimate.
+        record["fixed_overhead_estimates"] = {} if options.run_only_b else fixed_overhead(
+            clean_env(str(WRAPPER_DIR) + os.pathsep + base_path), options.rule_b)
         if options.no_mcp_b:
             record["fixed_overhead_estimates"].pop("mcp_tools", None)
         if options.rule_a:
@@ -2108,7 +2190,10 @@ def analyse(directory: Path) -> str:
                   "server." % (record["rule_file"], record["rule_sha256"], record["plugin_name"],
                                record["plugin_dir"], record["plugin_commit"] or "none, untracked",
                                record["plugin_files_sha256"]), ""]
-    if record.get("mcp_b") is False:
+    if record.get("run_only_b"):
+        lines += ["Arm B: SwiftSure in run mode (install-hook --run-only): the build and test hooks alone, "
+                  "no MCP server, rule, primer or lookup hooks.", ""]
+    elif record.get("mcp_b") is False:
         lines += ["Arm B: sift without its MCP server (hooks, rule and primer; lookups through the CLI).", ""]
     header = "| task | pairs | success A | success B | invalid | " + " | ".join(label for _, label in DELTA_METRICS) + " |"
     lines += [header, "|" + " --- |" * (5 + len(DELTA_METRICS))]
@@ -2313,7 +2398,8 @@ def command_reparse(options):
         if not stream.exists():
             continue
         parsed = parse(stream, summary["arm"], sift_on_a(record), record.get("mod_name"),
-                       record.get("mcp_b", True) or summary["arm"] == "A", record.get("plugin_name"))
+                       record.get("mcp_b", True) or summary["arm"] == "A", record.get("plugin_name"),
+                       run_only=bool(record.get("run_only_b")) and summary["arm"] == "B")
         if summary.get("timed_out"):
             parsed["valid"] = False
             parsed["invalid_reasons"].append("timed out")
@@ -2625,6 +2711,9 @@ def main(argv):
     run.add_argument("--mod-env", action="append", default=[], metavar="NAME=VALUE",
                      help="with --mod-b, a variable set in arm B's environment only, such as SWIFT_SURE_MOD_BASH=on "
                           "(repeatable; recorded in session.json and the table's header)")
+    run.add_argument("--run-only-b", action="store_true",
+                     help="arm B installs SwiftSure in run mode (install-hook --run-only): the build and test hooks "
+                          "alone, no MCP server, rule, primer or lookup hooks")
     run.add_argument("--no-mcp-b", action="store_true",
                      help="arm B runs SwiftSure without its MCP server: hooks, rule and primer, lookups through the CLI")
     analyse_parser = commands.add_parser("analyse", help="print the paired table for a results session")

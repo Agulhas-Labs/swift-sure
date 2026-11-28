@@ -126,4 +126,23 @@ struct ProvedRunAnswerTests {
         #expect(!answer(.notProved(.noRecord)).cannotTell)
         #expect(!answer(.proved(RunLedger.Record(tree: Self.tree.value, command: "swift test", toolchain: "t", finishedAt: Date(), log: nil, milliseconds: 1))).cannotTell)
     }
+
+    /// Every refusal ends with the command that proves the tree, since `--proved` only reads the ledger.
+    ///
+    /// A refusal naming no command was read as "ask again with --proved". Where no run can be recorded, the line says the command checks the tree but `--proved` keeps refusing.
+    @Test func everyRefusalEndsWithTheCommandThatProvesTheTree() {
+        let binary = ProductName.current.binary
+        let recordable: [RunLedger.Reason] = [.noRecord, .noRecordHere(here: ".", recorded: ["Sub"]), .otherToolchain(recorded: "t"), .tooOld(age: 7200), .aheadOfTheClock, .laterRunFailed(age: 60, log: nil)]
+        for reason in recordable {
+            let last = answer(.notProved(reason)).text.split(separator: "\n").last.map(String.init)
+            #expect(last == "  to prove this tree: \(binary) run -- swift test (--proved only reads the ledger; it runs nothing)", "\(reason)")
+        }
+        for reason in [RunLedger.Reason.switchedOff, .cannotAsk("this is not a git repository")] {
+            let last = answer(.notProved(reason)).text.split(separator: "\n").last.map(String.init)
+            #expect(last == "  to check this tree: \(binary) run -- swift test (no run can be recorded here, so --proved keeps refusing)", "\(reason)")
+        }
+        let record = RunLedger.Record(tree: Self.tree.value, command: "swift test", toolchain: "t", finishedAt: Date(), log: nil, milliseconds: 1)
+
+        #expect(!answer(.proved(record)).text.contains(" run -- "))
+    }
 }

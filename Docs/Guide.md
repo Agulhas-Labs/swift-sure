@@ -70,9 +70,9 @@ swift-sure install [--agent claude|cursor|codex]… [--all] [--yes] [--dry-run] 
 
 The default install is the full set: for Claude Code, the hooks (including the ones that rewrite a build or test into
 `swift-sure run --` and report its diagnostics, and the stop gate), the user-scope MCP server, the rule and the session
-primer. The index costs about 1.2k tokens of tool definitions in every session: on longer work in a large codebase it
-paid for itself (a pooled -9.5% over nine tasks on a private app, [results](../Benchmarks/RESULTS-live.md)), on short
-lookups it showed no detectable difference. `--run-only` installs only the build and test hooks (the rewrite, the
+primer. The index costs about 1,250 tokens (the tool definitions, the session primer and the rule) at the start of every
+session: on the 0.4.6 candidate, longer work in a large private app was a pooled 13.5% cheaper, and short lookups and
+fixes showed no detectable difference ([results](../Benchmarks/RESULTS-0.4.6.md)). `--run-only` installs only the build and test hooks (the rewrite, the
 diagnostics, the stop gate): no MCP server, no rule, no session primer and no lookup hooks. Re-running with or without
 `--run-only` switches the mode, taking out what the other mode registered that this one does not. Cursor and
 Codex get the same mode: no MCP server, no session-start hook, and the build and test hooks alone. `--allow-lookups`
@@ -106,7 +106,7 @@ it rebuilds it up front.
 <details>
 <summary>From a downloaded bundle</summary>
 
-`install.sh` in the tarball writes the binary to `~/.local/bin` (with `sift` linked to it) and appends a record of the deploy to `~/.swift-sure/deploys.jsonl`. Where Claude Code is found (`claude` on the `PATH`, or its configuration directory already present), it also writes the full hook set into `settings.json` under `$CLAUDE_CONFIG_DIR` (else `~/.claude`), the agent rule to `rules/swift-sure.md` and the user-scope MCP server into `~/.claude.json`; with `--run-only` it writes the build and test hooks alone instead (`--allow-lookups` with `--run-only` is refused). It removes a legacy sift status line and band plugin if an older install left one. It is safe to re-run, which is how it upgrades.
+`install.sh` in the tarball writes the binary to `~/.local/bin` (with `sift` linked to it; `sift` still works as an alias for `swift-sure`) and appends a record of the deploy to `~/.swift-sure/deploys.jsonl`. Where Claude Code is found (`claude` on the `PATH`, or its configuration directory already present), it also writes the full hook set into `settings.json` under `$CLAUDE_CONFIG_DIR` (else `~/.claude`), the agent rule to `rules/swift-sure.md` and the user-scope MCP server into `~/.claude.json`; with `--run-only` it writes the build and test hooks alone instead (`--allow-lookups` with `--run-only` is refused). It removes a legacy sift status line and band plugin if an older install left one. It is safe to re-run, which is how it upgrades.
 
 **It copies to a temporary name and renames it over the old binary** — never `cp` over one in place, or the new code is SIGKILLed on launch (exit 137, no message).
 
@@ -388,7 +388,7 @@ macOS (an iOS-only one), including one of several the edits fall in, is still bl
 not build it and asks for the project's `xcodebuild … build` for a simulator destination. It is named bare where you already
 stand in the directory it runs in, and otherwise as a subshell that runs it there without moving your shell,
 `(cd <dir> && …)`, with `<dir>` the directory that command ran in; where the line leaves that directory unknown (a `pushd`,
-a group that is not the whole line) it names no build. It never guesses an `xcodebuild`, and an edit to a file the index leaves out (a git-ignored path) does
+a group that is not the whole line) it names no build. A file an Xcode project owns (a directory above it holds an `.xcodeproj` or a `project.yml`, with no `Package.swift` nearer) is never given `swift build`, which does not compile it: unless the context ran its own xcodebuild, the block names the project and asks for its `xcodebuild … build`, beside `swift build` for any package files edited in the same stop. It never guesses an `xcodebuild`, and an edit to a file the index leaves out (a git-ignored path) does
 not count. A green `swift-sure run` build or test records the tree it built in the checkout it built (the one a
 `--package-path` or `-project` names; a run that skips the build, `swift test --skip-build` or
 `xcodebuild test-without-building`, built nothing and records nothing), so a piped run (`| tail`) counts, and a logged one
@@ -921,7 +921,9 @@ yours alone.
 
 Worth knowing before pointing it at a codebase that isn't yours:
 
-- **No network calls at all** — a hard scope constraint, not a default.
+- **No network calls at all** — a hard scope constraint, not a default. Checked by a test (`NoNetworkCallsTests`)
+  that parses every source file and fails on a networking API or import, and on a package dependency beyond the
+  five it lists; the dependencies' own code is not scanned.
 - **Inside the repo:** `.swift-sure/` (the index database, the semantic cache, and `runs/` once you use
   `swift-sure run`, always at the repository root, even when you run from a nested package directory), one line appended to `.git/info/exclude`, and `.swift-sure.json` only if you create one. It never modifies a committed file on its own. The one command that touches your
   working tree is `swift-sure run --without`, which takes your uncommitted changes under a pathspec out for one
@@ -943,7 +945,7 @@ Worth knowing before pointing it at a codebase that isn't yours:
 
 | Path | What it holds |
 |---|---|
-| `usage.jsonl` | one line per index lookup (MCP, shell or hook): timestamp, tool, target symbol, repo root, duration, success, face served, first line of any error |
+| `usage.jsonl` | one line per index lookup (MCP, shell or hook): timestamp, tool, target symbol, repo root, duration, success, face served, first line of any error; `sim slim`, `sim stock` and `sim status` log too, with the udid as target and a `slim` field: `verdict`, and for `sim status` of a booted device `processes` and `footprintMB` |
 | `run.jsonl` | one line per `swift-sure run`: timestamp, command kind, exit code, lines shown and total, repository, duration, names of failing tests (distinct, sorted, capped at 50) |
 | `roots.json` | the indexed roots |
 | `advice/<session>.json` | which shell commands this session was already advised on |
@@ -1007,11 +1009,12 @@ Worth knowing before pointing it at a codebase that isn't yours:
 | `swift-sure search <query> [--offset N] [--count]` | Find declarations by structural shape — `kind:func attr:Test calls:Task !has:await`; `--count` prints the totals and a per-module breakdown, no listing; past 120 matches the rest come as names by file when they fit about 8 kB, else a `truncated:` cursor |
 | `swift-sure strings <query>` | Trace display text to its localization key (or a key to its text) across `.xcstrings`/`.strings` catalogs, with literal Swift call sites, and to the Swift string literals that hold the text |
 | `swift-sure test --scheme S --device D [--os V] [--plan P]… [--all-plans] [--only T]… [--skip T]… [--shards N] [--shard-timeout S] [--stock] [--animations] [--project P \| --workspace W] -- <xcodebuild arguments>` | Run a scheme's tests across several simulators at once, creating and deleting the simulators it uses. `--only`/`--skip` take `Target`, `Target/Class` or `Target/Class/test` and repeat; `--shards` defaults to what the host can run at once; `--shard-timeout` is the floor under a shard's wall-clock ceiling, 3600 seconds by default and refused below 30 (a shard silent for 300 seconds, or three times its longest predicted test where that is longer, is ended whatever it says); shards boot slim, with the runtime's disabled services switched off and read back after the boot, wherever the runtime has a service profile and the project's declarations are accounted for, and `--stock` boots every shard stock instead (refused beside `--sweep` and `--analyse` and in a SwiftPM package); the app under UI test runs with UIKit animations off through a library inserted into a copy of the `.xctestrun` (SwiftUI animations still run; the answer says so), and `--animations` keeps them on for the whole run (refused where `--stock` is) |
+| `swift-sure sim slim <udid> --scheme S [--project P \| --workspace W] [--require]`, `sim stock <udid>`, `sim status <udid>` | Slim ONE shut-down simulator you name, for a test run `swift-sure test` does not make: `slim` decides as a shard's boot does and writes the runtime's disabled services for the next boot, printing the devices line's wording with the profile's source (`bundled` or `local <path>`), or `not slimmed: <reason>` and exit 0 where the device stays stock (`--require` exits 1); `stock` puts back exactly what `slim` wrote; `status` says `stock`, `slim at next boot`, or for a booted device what the runtime reports. A booted device is refused. Each writes one usage line (`sim slim`, `sim stock`, `sim status`) with the verdict, and `status` of a booted device adds its process count and memory. |
 | `swift-sure test [--shards N] [--shard-timeout S] [--root <dir>]` | In a SwiftPM package, with no `--scheme` and no `--device`: split the package's `swift test` by suite across `N` processes (default: what the host can run at once) and answer with the same reconciliation (a green run proves the tree for `swift-sure run --proved -- swift test`); `--root` runs the whole command as if started in that directory (its package, build, shards and run record are that checkout's) without a `cd`, and refuses a path that is not a directory; `--os`, `--plan`, `--only`, `--skip`, `--project`, `--workspace`, `--stock`, `--animations` and arguments after `--` are refused |
 | `swift-sure test --analyse [--plan P] [--against <log>]` | How many tests are supposed to run, from the index and the test plans — declared, in a plan, never run, conditional — building, booting and running nothing; `--against` reconciles a finished run's output (the file `swift test` wrote, or a log under `.swift-sure/runs/`) against that inventory: tests missing or reported twice |
 | `swift-sure test --sweep` | Delete the simulators this checkout's dead runs left behind, and run nothing |
 | `swift-sure run [--root <dir>] [--coverage [--from R]] -- <command>` | Run `swift build` / `swift test` / `xcodebuild` and print only what failed. `--root` runs the command as if started in that directory (its log, proof and checks are that checkout's) without a `cd`. `--coverage` runs `swift test` or `xcodebuild test` with coverage on and says how many changed lines ran and which did not, then which lines of each changed declaration ran, measured from `--from` (default `HEAD`) to the working tree |
-| `swift-sure run --proved -- <command>` | Run nothing: answer whether this command already passed on this tree's exact content. Exit 0 proved, 1 no such run on record (running it would fix that) or a later run on this content failed, 2 the question cannot be put (the ledger is off, or no repository, tree or toolchain to name) |
+| `swift-sure run --proved -- <command>` | Run nothing: answer whether this command already passed on this tree's exact content. Exit 0 proved, 1 no such run on record (running it would fix that) or a later run on this content failed, 2 the question cannot be put (the ledger is off, or no repository, tree or toolchain to name). A refusal's last line names the command that proves the tree, `swift-sure run -- <command>`: asking `--proved` again runs nothing |
 | `swift-sure run --require-inventory -- <tests>` | Make an unclean inventory a failing exit: where the command exited 0 and the inventory is a count mismatch, `inventory: not checked — …` or has no test to reconcile (`no test ran to reconcile`), exit **6** and say why on the inventory line. The command's own failure and exit 4 win over 6; a clean inventory with qualifications (`N outside this run's scope`) is clean. A run the inventory does not apply to (filtered, `--parallel`, `xcodebuild`, not a test command) keeps its exit code and prints `inventory: not checked — <why>`. A run that exits 6 is never recorded as proved and keeps its log as a failure. A package directory spelled through a variable cannot be read, so it exits 6 too. `--proved`, `--without`, `--without-line` and `--restore` with this flag are refused |
 | `swift-sure run --without <pathspec>… [--since <rev>] [--guard <test>]… [--keep-without-build] -- <tests>` | Run the named tests with your uncommitted changes under the pathspec set aside, then with them back: one line per test on whether it fails without the change and passes with it. The flag repeats, one pathspec per flag, and everything it names is set aside as one unit; `--since` sets aside what the commits since that revision changed under it instead, for a fix already committed; `--guard` names a test expected to pass both ways (a guard against over-reach; a bare identifier matches by identifier, anything else only the printed name, with or without its quotes, and one that matches two tests is ambiguous and holds for neither; a `@Test("…")` test is named by its display text, not its function name), which is listed as held rather than as pinning nothing, so the exit code stays the gate's verdict. The build made without the change is removed once your changes are back; a run that could not put them back leaves it (and says so), for the next run to clear. `--keep-without-build` keeps it for the next proof to build on |
 | `swift-sure run --without-line <file:line> -- <tests>` | The same proof for a fix that cannot build without its own change: comment out that one line, run, put it back, run again |
@@ -1514,6 +1517,7 @@ without the change — ✘ swift test — exit 1
   Test run with 2 tests in 1 suite failed after 0.001 seconds with 1 issue.
 with it — ✔ swift test
   Test run with 2 tests in 1 suite passed after 0.001 seconds.
+totals: ✘ not proved · without the change: 1 passed, 1 failed · with it: 2 passed, 0 failed
 
 swift-sure run: 212 lines in, 11 out — raw output at .swift-sure/runs/run-20260818-102214Z-5c1d09aa.log (without the change) and .swift-sure/runs/run-20260818-102301Z-e8b7f412.log (with it)
 ```
@@ -1602,6 +1606,8 @@ A package's suites are split evenly by test count: its tests run beside each oth
   app under UI test runs with UIKit animations off. `--stock` boots every shard stock instead, the other arm
   of a comparison or the way out while a service profile is wrong; `--animations` leaves animations on (one
   test can keep them by setting `SWIFT_SURE_ANIMATIONS=on` in its `launchEnvironment`).
+  One device can be slimmed for any test run, not only a `swift-sure test` shard: `xcrun simctl create … ; swift-sure sim slim <udid> --scheme App ;
+  xcodebuild test … -destination id=<udid>`. `swift-sure sim stock <udid>` undoes it exactly, and `sim status <udid>` says which a device is.
 - **Cleaning up.** `swift-sure test --sweep` deletes the simulators that this checkout's earlier runs left behind
   and are no longer running, and runs nothing; use it after a run was killed.
 

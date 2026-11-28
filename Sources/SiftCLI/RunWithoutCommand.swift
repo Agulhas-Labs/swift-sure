@@ -258,6 +258,7 @@ struct RunWithoutCommand {
             }
             let paths = RunAnswerPaths.read(in: workingDirectory)
             lines.append("  raw output at \(RunWithoutAnswer.logLine(before, named: "without the change", paths: paths))")
+            lines.append(RunWithoutTotals.unrun(glyph: "✘", without: before).line)
             StandardStreams.emit(lines.joined(separator: "\n"))
             session.close()
             throw Exit.notProven.code

@@ -18,8 +18,8 @@ brew install agulhas-labs/tap/swift-sure
 swift-sure --version
 ```
 
-Give the full name: homebrew-core has an unrelated formula called `swift-sure` (a grep alternative), so
-asking Homebrew for plain `swift-sure` installs the wrong tool.
+Give the full name: the formula lives in the tap, not in homebrew-core, and `brew install sift` (the tool's
+earlier name) installs an unrelated grep alternative.
 
 Or build it from source with Swift 6.2 or later:
 
@@ -46,8 +46,9 @@ not found, add `~/.local/bin` to the `PATH` in your shell profile.
 
 Then set it up in the agents you use. See <doc:Installing>, which also says what a source build leaves out.
 The default `swift-sure install` registers the full set: the build and test hooks, the MCP server, the rule, the session
-primer and the lookup hooks. The index adds about 1.2k tokens of tool definitions to every session; it paid for itself
-on longer work in a large codebase and showed no detectable difference on short lookups. `swift-sure install --run-only`
+primer and the lookup hooks. The index adds about 1,250 tokens (the tool definitions, the session primer and the rule) to the start of every
+session; on the 0.4.6 candidate it made longer work in a large private app a pooled 13.5% cheaper and showed no
+detectable difference on short lookups and fixes (`Benchmarks/RESULTS-0.4.6.md`). `swift-sure install --run-only`
 registers the build and test hooks alone. The commands below work from the command line either way.
 
 ### Ask a first question

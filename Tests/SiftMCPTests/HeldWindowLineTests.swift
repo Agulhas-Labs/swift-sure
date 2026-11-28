@@ -120,6 +120,7 @@ struct HeldWindowLineTests {
             usage: UsageLog(fileURL: fixture.stores.appendingPathComponent("usage.jsonl")),
             suppressions: fixture.suppressions,
             answerer: { match, _, _ in match.runsOtherStatements ? .withheld(.otherStatementsRun) : .answered(answered) },
+            runPermission: { _ in WrappedRunPermission(allowed: [], vetoed: []) },
             couldAnswer: { _, _ in true }
         )
         return (outcome.verdict.line.split(separator: "\t", maxSplits: 3, omittingEmptySubsequences: false).prefix(3).joined(separator: "\t"), outcome.json)

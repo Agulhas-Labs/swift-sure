@@ -176,36 +176,27 @@ struct TestSources {
     /// SwiftPM files a lock for the scratch path and one for the workspace state in `$TMPDIR`, each named for the package's own path (`…_sift-repo-<UUID>_.build.lock`), and never removes either — removing the repository leaves both behind — and the driver leaves its `TemporaryDirectory.*` there too. Given a directory of the caller's scope instead, all of it goes when the scope does.
     ///
     /// `statCacheSeed` is where the SDK stat cache is kept between fixtures; the default is the process's own.
+    ///
+    /// `limit` is how long the build may run before it is stopped with every process in its group and this throws, keeping no stat cache; the default is ``fixtureBuildLimit``.
     static func swiftBuild(
         packageAt root: URL,
         includingTests: Bool,
         arguments: [String],
         swiftPMTemporary: URL,
-        statCacheSeed: URL = statCacheSeed
+        statCacheSeed: URL = statCacheSeed,
+        within limit: TimeInterval = fixtureBuildLimit
     ) throws {
         let usesSwiftBuild = !selectsNativeBuildSystem(arguments)
         if usesSwiftBuild {
             seedStatCache(into: root, from: statCacheSeed)
         }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/bin/swift")
-        process.arguments = [
+        let arguments = [
             "build", "--package-path", root.path,
             "-Xswiftc", "-index-store-path",
             "-Xswiftc", root.appendingPathComponent(".build/index/store").path,
         ] + (includingTests ? ["--build-tests"] : []) + arguments
-        process.environment = ProcessInfo.processInfo.environment.merging(["TMPDIR": swiftPMTemporary.path + "/"]) { _, redirected in redirected }
-        let sink = Pipe()
-        process.standardOutput = sink
-        process.standardError = sink
-        try process.run()
-        // Read before waiting, for `runGit`'s reason and with a bigger margin: a pipe holds 64 KB and
-        // `--build-tests` compiles the testing library, so its output does not fit.
-        let output = sink.fileHandleForReading.readDataToEndOfFile()
-        process.waitUntilExit()
-        guard process.terminationStatus == 0 else {
-            throw GitError(message: "swift build failed in test: \(String(data: output, encoding: .utf8)?.suffix(600) ?? "")")
-        }
+        let environment = ProcessInfo.processInfo.environment.merging(["TMPDIR": swiftPMTemporary.path + "/"]) { _, redirected in redirected }
+        try runBounded(URL(fileURLWithPath: "/usr/bin/swift"), arguments: arguments, environment: environment, within: limit)
         if usesSwiftBuild {
             keepStatCache(from: root, in: statCacheSeed)
         }
@@ -241,6 +232,42 @@ struct TestSources {
         for cache in caches {
             try? manager.copyItem(at: seed.appendingPathComponent(cache), to: destination.appendingPathComponent(cache))
         }
+    }
+
+    /// How long a fixture build may run before it is stopped: well past the six to eight minutes the whole suite takes under load, so only a build that will never finish reaches it.
+    static let fixtureBuildLimit: TimeInterval = 15 * 60
+
+    /// Runs `executable` with stdout and stderr on one pipe, read to its end, and answers what it printed; a non-zero exit throws, and so does a child still running after `limit`, which is ended with its whole group first.
+    ///
+    /// The group matters because the read ends only once every holder of the pipe's write end is gone, and a build waiting forever on a grandchild that inherited the pipe would otherwise park the suite with it. `Process` starts the child as the leader of a group of its own, which the deadline's watch ends; the watch also stops reading at the deadline for a descendant that left the group.
+    @discardableResult
+    static func runBounded(_ executable: URL, arguments: [String], environment: [String: String], within limit: TimeInterval) throws -> Data {
+        let name = ([executable.lastPathComponent] + arguments.prefix(1)).joined(separator: " ")
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        process.environment = environment
+        let sink = Pipe()
+        process.standardOutput = sink
+        process.standardError = sink
+        let exited = DispatchSemaphore(value: 0)
+        process.terminationHandler = { _ in exited.signal() }
+        let watch = ChildDeadline.Watch(process, within: limit)
+        try process.run()
+        watch.arm()
+        // Read before waiting, for `runGit`'s reason and with a bigger margin: a pipe holds 64 KB and
+        // `--build-tests` compiles the testing library, so its output does not fit. Both streams share
+        // one pipe to keep their interleaving, and the watch reads two, so its second is one already shut.
+        let shut = Pipe()
+        try? shut.fileHandleForWriting.close()
+        guard let streams = watch.collect(stdout: sink, stderr: shut, exited: exited) else {
+            let commandLine = ([executable.path] + arguments).joined(separator: " ")
+            throw GitError(message: "\(name) did not finish within \(String(format: "%g", limit)) s in test, and was stopped: \(commandLine)")
+        }
+        guard process.terminationStatus == 0 else {
+            throw GitError(message: "\(name) failed in test: \(String(data: streams.output, encoding: .utf8)?.suffix(600) ?? "")")
+        }
+        return streams.output
     }
 
     /// Files the fixture's caches in `seed` if it holds none, under a temporary name and then renamed, since concurrent fixture builds race to it.

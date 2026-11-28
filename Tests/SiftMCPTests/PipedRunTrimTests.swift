@@ -50,7 +50,6 @@ struct PipedRunTrimTests {
         "swift test | grep -l error",
         "swift test | rg --count error",
         "swift test | wc -l",
-        "swift build && swift test | tail -40",
         "(cd Kit && swift test) | tail -5",
         "swift test & tail -5",
         "swift-sure run -- swift test | tee log",

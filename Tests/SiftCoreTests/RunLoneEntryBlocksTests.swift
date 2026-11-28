@@ -63,12 +63,13 @@ struct RunLoneEntryBlocksTests {
         let log = [
             "✘ Test aFailingTest() recorded an issue at PalletTests.swift:11:9: Expectation failed: Bool(false)",
             "✘ Test aFailingTest() recorded an issue at PalletTests.swift:21:9: Expectation failed: 1 == 2",
+            "✘ Test aFailingTest() failed after 0.001 seconds with 2 issues.",
             "✘ Test run with 2 tests in 1 suite failed after 0.010 seconds with 2 issues.",
         ]
 
         let answer = Self.answer(log, changedFiles: .of([]))
 
-        #expect(answer.contains { $0.contains("2 failures") && $0.contains("0 in changed files") })
+        #expect(answer.contains { $0.contains("1 failing test (2 issues)") && $0.contains("0 in changed files") })
         #expect(!answer.contains { $0.contains("(in a changed file)") || $0.contains("(not in a changed file)") })
     }
 

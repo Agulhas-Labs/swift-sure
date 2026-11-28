@@ -713,7 +713,10 @@ extension RunOutputFilter {
 
     private mutating func recordIssue(name: String, arguments: String?, located: String) {
         let (location, message) = splitLocation(located)
-        append(RunTestFailure(name: name, arguments: arguments, location: location, message: message))
+        let file = location.flatMap { $0.split(separator: ":", omittingEmptySubsequences: false).first.map(String.init) } ?? ""
+        // A case of a parameterised test is never keyed: its issues are told apart by its arguments and folded across cases, which a test key would cut across.
+        let key = arguments == nil ? "\(name)\u{0}\u{0}\(file)" : nil
+        append(RunTestFailure(name: name, arguments: arguments, location: location, message: message, testKey: key))
         unnotedFailure = testFailures.count - 1
         openExpression = RunExpressionJoin.opening(message, index: testFailures.count - 1, inNote: false)
     }
@@ -746,7 +749,7 @@ extension RunOutputFilter {
     private mutating func closeExpression(_ open: RunExpressionJoin) {
         guard open.inNote else {
             let failure = testFailures[open.index]
-            testFailures[open.index] = RunTestFailure(name: failure.name, arguments: failure.arguments, location: failure.location, message: open.text)
+            testFailures[open.index] = RunTestFailure(name: failure.name, arguments: failure.arguments, location: failure.location, message: open.text, testKey: failure.testKey)
             return
         }
         foldNoteLine(open.text, marked: true, into: open.index, indent: open.indent)

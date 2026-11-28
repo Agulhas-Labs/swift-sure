@@ -67,6 +67,9 @@ public struct UsageScan: Sendable {
                 }
                 continue
             }
+            // A `sim slim|stock|status` line is a device command, not a lookup: its target is a udid and a refusal is not a failed
+            // lookup. Left out here, once, so no figure drawn from `entries`, `logged` or `cliLoggedSince` counts one.
+            guard entry.isLookup else { continue }
             parsed.append(entry)
         }
         guard !parsed.isEmpty else {
@@ -265,6 +268,12 @@ public extension UsageScan {
     /// One parsed log line.
     struct Entry: Sendable, Equatable {
         public let tool: String
+
+        /// False for the `sim` commands' lines, which share the log and are not index lookups.
+        var isLookup: Bool {
+            !tool.hasPrefix("sim ")
+        }
+
         public let target: String?
         /// Every target the call named: the several a `digest` recorded as `targets`, else `target` alone, else none.
         public let targets: [String]
@@ -316,6 +325,9 @@ public extension UsageScan {
 
         /// For a whole file the hook intercepted a read of, the bytes of the lines one whole-file `Read` returns, as the hook measured them.
         public let readBytes: Int?
+
+        /// What a `sim slim|stock|status` call found; `nil` on every other line and every line written before the field.
+        public let slim: SimSlim?
 
         /// Whether the context read anyway what this hook answer stood in for — re-ran the command, or read the file whole — so it saved nothing.
         public internal(set) var readAnyway = false
@@ -401,6 +413,7 @@ public extension UsageScan {
             intercepted = object["intercepted"] as? String
             call = object["call"] as? String
             readBytes = object["readBytes"] as? Int
+            slim = SimSlim(object: object["slim"])
         }
     }
 

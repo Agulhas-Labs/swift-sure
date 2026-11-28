@@ -75,8 +75,18 @@ public extension ProvedRunAnswer {
                 "  not covered: anything git does not track — the build directory, this tool's own state, the environment, the machine; the record is refused past \(Self.elapsed(RunLedger.trustWindow)) for exactly that reason",
             ]
         case let .notProved(reason):
-            ["✘ not proved — \(Self.explain(reason, command: command))"] + (reason == .noRecord ? [otherProof, sinceLastGreen].compactMap(\.self) : [])
+            ["✘ not proved — \(Self.explain(reason, command: command))"] + (reason == .noRecord ? [otherProof, sinceLastGreen].compactMap(\.self) : []) + [remedy]
         }
+    }
+
+    /// The command that proves the tree, as a refusal's last line.
+    ///
+    /// `--proved` only reads the ledger, and a refusal that names no command was read as "ask again with --proved", which runs nothing.
+    private var remedy: String {
+        let run = "\(ProductName.current.binary) run -- \(command)"
+        return cannotTell
+            ? "  to check this tree: \(run) (no run can be recorded here, so --proved keeps refusing)"
+            : "  to prove this tree: \(run) (--proved only reads the ledger; it runs nothing)"
     }
 
     /// Names the green run that exists for this tree under another command, as a refusal's reason: never a ✔ line, since nothing is proved.
@@ -86,7 +96,7 @@ public extension ProvedRunAnswer {
         }
         let words = other.command.split(separator: " ").map(String.init)
         let kind = words.contains { $0 == "--filter" || $0.hasPrefix("--filter=") || $0 == "--skip" || $0.hasPrefix("--skip=") } ? "filtered" : "different options"
-        return "  not proved: a green run exists for `\(other.command)` (\(kind)); --proved checks `\(command)`"
+        return "  not proved: a green run exists for `\(other.command)` (\(kind)), not for `\(command)`"
     }
 
     /// How many changed paths the answer names before it counts the rest.
