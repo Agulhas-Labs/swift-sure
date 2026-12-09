@@ -269,7 +269,11 @@ cites, not every file in the tree (#788). `status` counts every file and keeps `
 changed, 1 deleted, 2 new)`. A file the answer stands on is counted whatever cites it: the declaration's own, a
 caller's, a conformer's, one listed by written name. A file without a unit is not stale when no build of a
 store's project compiles its module (another project in the tree, a module the manifest declares no target
-for), or when a build ran after its last change and left it out; it is declared as before (§6).
+for), or when a build ran after its last change and left it out; it is declared as before (§6). A store row cited in a changed file
+whose recorded line is past the file's end or no longer writes the name in code is gone: it is neither listed
+nor counted, and the header adds how many after the files, `stale since last build (2 cited files changed; 2
+recorded sites no longer there)`, `1 recorded site no longer there` for one; with none gone the header is
+unchanged.
 
 **§1, a deletion only a clean build clears:** this applies to a cited file inside the root that was deleted at or
 before the build, where a unit on disk still names it (Docs/Design.md §2), since a build without cleaning keeps

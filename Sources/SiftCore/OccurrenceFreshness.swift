@@ -44,6 +44,11 @@ final class OccurrenceFreshness {
     private(set) var stats = 0
     /// How many files' newest units needed the filesystem's spelling of their path asked for (``FileSpellings``), which is what makes that cost claim checkable.
     private(set) var spellingWalks = 0
+    private lazy var lineCheck = RecordedLineCheck(index: store)
+    /// Kinds ``unrecordedState(of:)`` judged without counting them, which ``kind(of:citedBy:)`` judges again when a row is shown.
+    private var probed: [Judged: FileKind] = [:]
+    /// Per USR, the gone rows its sweep dropped.
+    private var goneSweeps: [String: [SemanticStore.Hit]] = [:]
 
     init(store: IndexStore, buildAnchor: Double, relativePath: @escaping (String) -> String) {
         self.store = store
@@ -112,6 +117,61 @@ final class OccurrenceFreshness {
         }
         let absolutePath = context.repoRoot.standardizedFileURL.path + "/" + row.path
         return builtKind(of: row, absolutePath: absolutePath, relative: row.path, citedBy: nil, in: context)
+    }
+
+    /// `hits` less each gone one (``RecordedLineCheck``): a row in a file changed since its build whose recorded line no longer writes one of `names` in code.
+    ///
+    /// A gone row's file is counted changed, as a listed one's is; a kept row's file is judged here without being counted, so the rows a caller goes on to leave out stay uncounted.
+    func surviving(_ hits: [SemanticStore.Hit], names: RecordedLineCheck.Spellings) -> [SemanticStore.Hit] {
+        hits.filter { stands($0, names: names) }
+    }
+
+    /// A type's own references and the alias fold beside them, each less its gone rows; the files of the own ones dropped are kept for `usr`'s sweep (``goneFiles(sweptFor:outside:clauses:)``).
+    func surviving(_ folded: (own: [SemanticStore.Hit], fold: WhereRenderer.AliasFold), names: RecordedLineCheck.Spellings, sweptFor usr: String) -> (own: [SemanticStore.Hit], fold: WhereRenderer.AliasFold) {
+        var fold = folded.fold
+        fold.hits = surviving(fold.hits, names: names)
+        return (surviving(folded.own, names: names, sweptFor: usr), fold)
+    }
+
+    /// A sweep's references less their gone rows, with the macro-generated lines it set aside as they were; the files of those dropped are kept for `usr`'s sweep (``goneFiles(sweptFor:outside:clauses:)``).
+    func surviving(_ swept: (hits: [SemanticStore.Hit], generatedLines: Set<String>), names: RecordedLineCheck.Spellings, sweptFor usr: String) -> (hits: [SemanticStore.Hit], generatedLines: Set<String>) {
+        (surviving(swept.hits, names: names, sweptFor: usr), swept.generatedLines)
+    }
+
+    /// The absolute paths of the files where `usr`'s sweep dropped a gone row it would have listed, which its `--refs` cursor still pages over, so a sweep that edits the files one page served does not move the next page's cut.
+    ///
+    /// A row the section leaves to another is left out here too, as it is from the files the section lists: a line `sitesAbove` holds (repo-relative `path:line`), or a recorded conformance clause (repo-relative `path:line:column`, ``ConformersOnce/recordedClauseSites``). Otherwise a conformance-only file, never paged before its clause moved, would join the cursor after it and serve the next page's first file twice.
+    func goneFiles(sweptFor usr: String, outside sitesAbove: Set<String>, clauses: Set<String>) -> Set<String> {
+        Set((goneSweeps[usr] ?? []).filter { hit in
+            let line = "\(relativePath(hit.path)):\(hit.line)"
+            return !sitesAbove.contains(line) && !clauses.contains("\(line):\(hit.column)")
+        }.map(\.path))
+    }
+
+    private func surviving(_ hits: [SemanticStore.Hit], names: RecordedLineCheck.Spellings, sweptFor usr: String) -> [SemanticStore.Hit] {
+        hits.filter { hit in
+            guard stands(hit, names: names) else {
+                goneSweeps[usr, default: []].append(hit)
+                return false
+            }
+            return true
+        }
+    }
+
+    /// `uses` less each gone one, by its hit; a use inside an observer a macro moved sits at the macro's line, where its name was never written, so it is never gone.
+    func surviving(_ uses: [SemanticStore.Use], names: RecordedLineCheck.Spellings) -> [SemanticStore.Use] {
+        uses.filter { $0.inMovedObserver || stands($0.hit, names: names) }
+    }
+
+    private func stands(_ hit: SemanticStore.Hit, names: RecordedLineCheck.Spellings) -> Bool {
+        guard unrecordedState(of: hit.path) == .modifiedSinceBuild, lineCheck.isGone(hit, names: names) else { return true }
+        _ = state(of: hit.path)
+        return false
+    }
+
+    /// The absolute `path:line:column` of every row ``surviving(_:names:)`` dropped, for the header's count.
+    var goneSites: Set<String> {
+        lineCheck.goneSites
     }
 
     /// Whether the indexed file at the repo-relative `path` was written since its own build, judged on its row alone as ``unrecordedKind(of:)`` judges it: changed, or new.
@@ -184,6 +244,18 @@ private extension OccurrenceFreshness {
     struct Judged: Hashable {
         let store: ObjectIdentifier?
         let path: String
+    }
+
+    /// The state ``OccurrenceFreshness/state(of:)`` gives `absolutePath`, without counting its file in the sets where the judge has not already.
+    func unrecordedState(of absolutePath: String) -> OccurrenceState {
+        guard let context = basis.context else { return state(of: absolutePath) }
+        let key = Judged(store: citing.map(ObjectIdentifier.init), path: absolutePath)
+        if let known = judgements[key] ?? probed[key] {
+            return known.occurrenceState
+        }
+        let kind = judge(absolutePath, relative: relativePath(absolutePath), citedBy: citing, in: context)
+        probed[key] = kind
+        return kind.occurrenceState
     }
 
     func judge(_ absolutePath: String, relative: String, citedBy citing: SemanticStore?, in context: SemanticContext) -> FileKind {

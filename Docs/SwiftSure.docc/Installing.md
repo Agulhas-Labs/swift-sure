@@ -13,7 +13,7 @@ swift-sure install
 
 It looks for Claude Code (`claude` on the `PATH`, or `~/.claude`), Cursor (`~/.cursor`, or Cursor.app) and
 Codex (`codex` on the `PATH`, `$CODEX_HOME`, or `~/.codex`), lists what it found and the files it would
-write, and asks once per agent found. Re-running it is safe: a second run changes nothing and says so, and
+write, and asks once per agent found (default yes where its configuration directory exists, no where only its app or a `PATH` binary was found). Re-running it is safe: a second run changes nothing and says so, and
 it is also the upgrade path.
 
 To see what it would do first, ask for a dry run. This writes nothing and runs neither `claude` nor

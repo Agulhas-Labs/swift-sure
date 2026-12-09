@@ -164,9 +164,9 @@ struct WhereConformersOnceTests {
         }
     }
 
-    /// A conformance the store recorded whose clause no longer names the protocol is indirect, and its line, in a file edited since the build, stays in the usage rows.
+    /// A conformance the store recorded whose clause no longer names the protocol is indirect and keeps its conformer row, and its line, in a file edited since the build, is gone from the usage rows.
     @Test
-    func aStoreOnlyConformerIsIndirectAndItsEditedLineStaysListed() async throws {
+    func aStoreOnlyConformerIsIndirectAndItsEditedLineIsGoneFromTheUsageRows() async throws {
         let root = try TestSources.makeTempRepo()
         try TestSources.write(
             """
@@ -196,7 +196,8 @@ struct WhereConformersOnceTests {
         #expect(output.contains("conformers of Greeter (2: 1 direct, 1 indirect — direct is every inheritance clause in this tree's source that writes the name, so a grep for the name finds the same lines; a typealias to it is not followed; indirect is from the index store, 1 file changed since last build):"), "\(output)")
         #expect(output.contains("  Lib.Officer — protocol — Sources/Lib/Ranks.swift:3 — direct; the index store does not have it\n"), "\(output)")
         #expect(output.contains("  Lib.Soldier — struct — Sources/Lib/Ranks.swift:1 — indirect  (file changed since last build)"), "\(output)")
-        #expect(output.contains("  Sources/Lib/Ranks.swift (1):  (file changed since last build)\n    :1"), "\(output)")
+        #expect(!output.contains("  Sources/Lib/Ranks.swift (1):"), "\(output)")
+        #expect(output.contains("semantic: stale since last build (1 cited file changed: Sources/Lib/Ranks.swift; 1 recorded site no longer there)"), "\(output)")
         #expect(!output.contains("of them the conformance"), "\(output)")
     }
 

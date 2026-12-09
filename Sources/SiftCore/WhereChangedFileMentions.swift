@@ -170,6 +170,8 @@ struct WhereChangedFileMentions {
             let hits = data.withUnsafeBytes { source in
                 names.hits(of: name, in: source).filter { $0.place == .code }.map { (line: $0.line, offset: $0.offset, shape: WrittenNameShape(at: $0.offset, length: needle.count, in: source)) }
             }
+            // A recorded place counts only while its line still writes the name in code: one that no longer does is gone from the answer (``RecordedLineCheck``), so it stands for no reference here either.
+            let writtenLines = Set(data.withUnsafeBytes { SwiftMentionLexer.hits(writing: [needle], in: $0) }.filter { $0.place == .code }.map(\.line))
             guard names.isBare(name) else {
                 let counted = hits.filter { !$0.shape.isDeclaration }
                 written += counted.map(\.line)
@@ -181,7 +183,7 @@ struct WhereChangedFileMentions {
                     if let offset = Self.offset(of: place, lineStarts: lineStarts, count: data.count), writtenOffsets.contains(offset) {
                         judged.resolved = judged.resolved == true || countedOffsets.contains(offset)
                     } else {
-                        judged.guessed = judged.guessed || place.isTakenByName
+                        judged.guessed = judged.guessed || (place.isTakenByName && writtenLines.contains(place.line))
                     }
                     shapedPlaces[key] = judged
                 }
@@ -190,7 +192,7 @@ struct WhereChangedFileMentions {
             let bindsLocally = hits.contains { $0.shape.isBinding }
             let labelsTuple = hits.contains { $0.shape.isTupleLabel }
             written += hits.filter { !$0.shape.isDeclaration && (!bindsLocally || $0.shape.isMemberAccess) && !(labelsTuple && $0.shape.isMemberAccess) }.map(\.line)
-            stored += recorded[name]?.map(\.line) ?? []
+            stored += recorded[name]?.map(\.line).filter(writtenLines.contains) ?? []
         }
         stored += shapedPlaces.filter { $0.value.resolved ?? $0.value.guessed }.map(\.key.line)
         guard written.count > stored.count else { return nil }

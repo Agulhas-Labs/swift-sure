@@ -197,7 +197,7 @@ struct WhereStoreSiteTextTests {
         TestSources.raiseOpenBudgetForAColdStore(engine)
         try await engine.awaitSemanticStore()
         _ = try await engine.ensureFresh()
-        try TestSources.write("// moved\n" + use, to: "Sources/Lib/Use.swift", in: root)
+        try TestSources.write(use + "// edited\n", to: "Sources/Lib/Use.swift", in: root)
 
         let callers = try await engine.lookup(symbol: "glow", freshness: engine.ensureFresh(), options: WhereOptions(standsInForSearch: true))
         #expect(Self.rowsUnder("callers of Lib.glow() (1, 1 file changed since last build):", in: callers) == [
@@ -211,6 +211,18 @@ struct WhereStoreSiteTextTests {
             "  :3  light()",
         ], "\(usage)")
         #expect(!ExactAnswer.locations(inWhereAnswer: usage).contains { $0.path == "Sources/Lib/Use.swift" }, "\(usage)")
+
+        // A line written above moves every recorded use: the rows are gone, none of the moved lines' text is printed, and the uses are listed where they now stand.
+        try TestSources.write("// moved\n" + use, to: "Sources/Lib/Use.swift", in: root)
+        let movedCallers = try await engine.lookup(symbol: "glow", freshness: engine.ensureFresh(), options: WhereOptions(standsInForSearch: true))
+        let movedUsage = try await engine.lookup(symbol: "Spark", freshness: engine.ensureFresh(), options: WhereOptions(standsInForSearch: true))
+        for (output, sites, gone) in [(movedCallers, "3", "1 recorded site"), (movedUsage, "2,4", "2 recorded sites")] {
+            #expect(!output.contains("Sources/Lib/Use.swift ("), "\(output)")
+            #expect(!output.contains("  | "), "\(output)")
+            #expect(output.contains("(1 cited file changed: Sources/Lib/Use.swift; \(gone) no longer there)"), "\(output)")
+            #expect(output.contains("written since the build, by name: Sources/Lib/Use.swift:\(sites)"), "\(output)")
+            #expect(!ExactAnswer.locations(inWhereAnswer: output).contains { $0.path == "Sources/Lib/Use.swift" }, "\(output)")
+        }
     }
 }
 

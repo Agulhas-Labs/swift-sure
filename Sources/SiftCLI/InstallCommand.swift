@@ -14,7 +14,7 @@ struct InstallCommand: ParsableCommand {
     static var configuration: CommandConfiguration {
         CommandConfiguration(
             commandName: "install",
-            abstract: "Set \(ProductName.current.binary) up in every agent found on this machine — Claude Code, Cursor, Codex — asking once per agent (idempotent; re-run to upgrade).",
+            abstract: "Set \(ProductName.current.binary) up in every agent found on this machine — Claude Code, Cursor, Codex — asking once per agent, default yes where the agent is already set up here and no where only its app or binary was found (idempotent; re-run to upgrade).",
             discussion: """
             Without a terminal to ask on, nothing is installed unless --yes, --all or --agent says what to install into.
             Exits 1 when any agent's install failed; the others are still installed.
@@ -103,7 +103,7 @@ struct InstallCommand: ParsableCommand {
         var selection = AgentSelection.decide(flags, detection: detection, isInteractive: prompt.isInteractive)
         if case let .ask(found) = selection {
             output.emit(directories.text(detection, environment: environment))
-            selection = AgentSelection.afterAsking(accepted: InstallPrompt(tool: .sift, ask: prompt.ask).choose(found))
+            selection = AgentSelection.afterAsking(accepted: InstallPrompt(tool: .sift, ask: prompt.ask).choose(found, detection: detection))
         }
         switch selection {
         case .needsFlags:

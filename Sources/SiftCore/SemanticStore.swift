@@ -824,6 +824,7 @@ private extension SemanticStore.Hit {
             unit: Self.unit(of: occurrence),
             through: through
         )
+        isImplicit = occurrence.roles.contains(.implicit)
     }
 
     /// The unit that recorded an occurrence, as IndexStoreDB reports it on each copy it hands back — the module the unit compiled and when the unit was written, all a copy carries that tells one unit's from another's.
@@ -854,6 +855,8 @@ extension SemanticStore {
         var writtenAs: String?
         /// Whether a caller names the symbol without calling it — a function handed on unapplied, or named in a `#selector`.
         var uncalled = false
+        /// Whether the store recorded the occurrence as implicit, which writes no name where it sits: a wrapper's `init(wrappedValue:)` at its attribute, a macro's call.
+        var isImplicit = false
     }
 
     /// One use of a property, a subscript or an enum case: where it is and what it is in, and which access the store recorded there — neither for an enum case, which is never read or written, nor for a property only named, as an argument to its memberwise initializer names it.

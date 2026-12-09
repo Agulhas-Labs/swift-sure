@@ -142,7 +142,7 @@ struct SemanticOccurrenceTests {
     ///
     /// The declaring-file check never sees this — `helper()`'s own file is untouched — so on that check alone the answer goes out `fresh` pointing at a line number nothing has re-derived.
     @Test
-    func anOccurrenceInAFileEditedSinceTheBuildIsLabelledToo() async throws {
+    func anOccurrenceMovedInAFileEditedSinceTheBuildIsCountedGone() async throws {
         let root = try await Self.makeRepoWithDeletableCaller()
         let engine = try SiftEngine(directory: root)
         TestSources.raiseOpenBudgetForAColdStore(engine)
@@ -163,8 +163,9 @@ struct SemanticOccurrenceTests {
         let freshness = try await engine.ensureFresh()
         let output = try await engine.lookup(symbol: "helper()", freshness: freshness)
 
-        #expect(output.contains("(file changed since last build)"))
-        #expect(output.contains("semantic: stale since last build (1 cited file changed: Sources/Lib/Extra.swift)"))
+        #expect(!output.contains("Sources/Lib/Extra.swift (1)"), "\(output)")
+        #expect(output.contains("semantic: stale since last build (1 cited file changed: Sources/Lib/Extra.swift; 1 recorded site no longer there)"), "\(output)")
+        #expect(output.contains("written since the build, by name: Sources/Lib/Extra.swift:3"), "\(output)")
         #expect(!output.contains("semantic: fresh"))
     }
 

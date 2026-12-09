@@ -80,7 +80,7 @@ with `--run-only` is refused.
 
 It detects Claude Code (`claude` on the `PATH`, or `~/.claude`), Cursor (`~/.cursor`, or Cursor.app) and Codex
 (`codex` on the `PATH`, `$CODEX_HOME`, or `~/.codex`), lists what it found and the files it would write, and on a
-terminal asks once per agent found (default yes). `--yes` installs into every agent found without asking; `--all`
+terminal asks once per agent found (default yes where the agent's own configuration directory exists, no where only its app or a binary on the `PATH` was found). `--yes` installs into every agent found without asking; `--all`
 into all three, found or not; `--agent` into the ones named, found or not (repeat it for more); `--dry-run` says
 what would be written and writes nothing and runs neither `claude` nor `codex`. With no terminal and none of
 `--yes`, `--all` or `--agent`, it installs nothing and says what to run. `--cursor-dir` and `--codex-dir` name the

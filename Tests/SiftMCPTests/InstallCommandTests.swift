@@ -12,9 +12,9 @@ import Testing
 /// `swift-sure install` on a scratch machine: what it installs into, from which flags and answers, and that a second run and a dry run change nothing.
 @Suite(.temporaryDirectories)
 struct InstallCommandTests {
-    /// All three agents found: `claude` and `codex` on the PATH, `~/.cursor` there.
+    /// All three agents found and configured: `claude` and `codex` on the PATH, `~/.claude`, `~/.cursor` and `~/.codex` there.
     private static func allThree() throws -> InstallCommandHarness {
-        try InstallCommandHarness(onPath: ["claude", "codex"], directories: [".cursor"])
+        try InstallCommandHarness(onPath: ["claude", "codex"], directories: [".claude", ".cursor", ".codex"])
     }
 
     /// What each installer writes on its own, run into a second scratch home for the same binary.

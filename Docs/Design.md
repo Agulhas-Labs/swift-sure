@@ -715,6 +715,28 @@ sound as they were. So dead rows stay listed, carry `(file deleted since last bu
 `(file changed since last build)`, sort after the live ones so a truncated section spends its cap on what
 still stands, and the heading names how many of its own rows it is disowning.
 
+**A changed file's row is checked by its line.** A `stat` settles a deleted file's rows, but not a changed
+file's: an edit can leave the recorded line past the file's end, or put other text on it. So every store row
+an answer cites in a changed file is checked against the file as it stands, read once per answer as plain
+text (never parsed): the recorded line must exist and write the name in code as a whole word (backticks
+allowed), by the spelling the changed-file scan uses (`SwiftMentionLexer`, code hits only) — the
+declaration's base name, an initializer's type name, a wrapper sibling or the alias the row is written as.
+An initializer's row and a type's row are also kept by `Self`, the token the store records an init call or a
+type reference at inside the type, and by the name of any typealias naming the type, so a row is dropped only
+when no spelling it could be recorded at is left on its line.
+A row whose line fails is **gone**: it is neither listed nor counted anywhere in the answer (its section's
+rows, the verdict's `N references in M files`, `--files`), and the header says how many were dropped,
+`stale since last build (2 cited files changed; 2 recorded sites no longer there)`, so nothing goes silent.
+A row that still writes the name is listed and marked exactly as before. An implicit occurrence (a
+wrapper's `init(wrappedValue:)`, a macro's call) writes no name and is not checked; neither are the
+conformers block's rows, a subscript or an operator (a reference written in a conformance clause is a usage
+row and is checked like any other). The changed-file scan sets a file's code mentions against the store's
+surviving rows only, so a use that moved within the file, or replaced a removed one, is listed as written
+since the build. A `--refs` sweep's cursor still pages over a file whose rows are all gone, cut and then not
+listed, so a sweep that edits the files one page served, moving their uses, does not shift the next page past
+files it never listed; a gone row the section would have left to the lines above or to the conformers block (a
+conformance clause) adds no file, as it never did before its line moved.
+
 ### Proposed: per-file freshness
 
 **Status: approved; built.** Built in 0.1.4: the per-file judge, the refusals and scan that use it, the
@@ -756,7 +778,7 @@ kinds, and the kind decides how its rows are shown and whether the header counts
 | kind | decided by | counted as | its rows |
 |---|---|---|---|
 | current | a unit, and no change after the file's newest unit; or no index row at all (a dependency's source, generated output), which is left current, as today | — | as today |
-| changed | a unit, and a change after the file's newest unit | `changed` | a declaration in it is refused, as today; a cited row is listed with `(file changed since last build)`, no text, after the current rows |
+| changed | a unit, and a change after the file's newest unit | `changed` | a declaration in it is refused, as today; a cited row whose recorded line still writes the name is listed with `(file changed since last build)`, no text, after the current rows; one whose line does not is gone, neither listed nor counted, and the header counts it |
 | deleted | `stat` fails | `deleted` | listed with `(file deleted since last build)`, after the current rows; a definition recorded only in a deleted file never resolves a declaration the tree holds |
 | new | no unit in any store the query reads, its module one the store's project builds, and a change after the store's newest unit | `new` | a declaration in it is refused, with the build that adds it; its lines writing the name are the not-in-the-store line, now headed `new since last build, not in the store, mention the name:`; a new file writing the name only in a string is neither listed nor counted, as today |
 | not built | no unit in any store, and either its module is one no build of the store's project compiles, or a build ran after its change and wrote no unit for it (`#if`, an `exclude:`d file, a module rebuild that wrote nothing) | not counted | as today: `fresh, N declarations not found in the store`, `partial (…)`, the project hint, `not in the build, mention the name:` |
@@ -8441,7 +8463,7 @@ The rules that hold:
 - **Built: the unified command.** `swift-sure install [--agent …] [--all] [--yes] [--dry-run]` (#365) runs the three
   installers above and adds no merge logic of its own. Detection reads signs on the machine: `claude` on PATH or
   `~/.claude`; `~/.cursor` or Cursor.app; `codex` on PATH, `$CODEX_HOME` or `~/.codex`. It asks once per agent
-  found on a terminal; with none, it installs nothing until `--yes`, `--all` or `--agent` says what to install
+  found on a terminal (default yes where its configuration directory exists, no where only its app or a `PATH` binary was found); with none, it installs nothing until `--yes`, `--all` or `--agent` says what to install
   into. A step's refusal is captured and reported, the other agents still run, and the exit status is 1 if any
   failed. It is idempotent (a second run reports nothing to do), and `--dry-run` resolves and prints the paths
   it would write without writing, and calls neither `claude` nor `codex` (no runner is invoked). It also names,

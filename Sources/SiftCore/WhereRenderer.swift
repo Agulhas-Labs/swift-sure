@@ -621,6 +621,8 @@ extension WhereRenderer {
             let judgeKey = context.store.cache.directory.path
             let occurrences = judges[judgeKey] ?? OccurrenceFreshness(store: store, context: primary, projectDirectories: projectDirectories, citedBy: context.store)
             judges[judgeKey] = occurrences
+            // A row in a changed file whose recorded line no longer writes the name is gone, neither listed nor counted (``RecordedLineCheck``).
+            let rowNames = RecordedLineCheck.names(of: row, in: store)
             verdicts.noteSetAside(ofUSR: usr, inStore: judgeKey, context.store.setAsideReferences(ofUSR: usr), relativePath: context.relativePath)
             // A type use listed on a line of its own, at the column its name is written, which a refused declaration of the name's stand-in lists no second time — only while its file is unchanged since the build.
             let recordTypeUse: (SemanticStore.Hit, Bool) -> Void = { hit, listed in
@@ -634,7 +636,7 @@ extension WhereRenderer {
             let noteAbove: (SemanticStore.Hit) -> Void = { sitesAbove.insert("\(context.relativePath($0.path)):\($0.line)") }
             if callersApply(to: row.kind) {
                 callerEligible += 1
-                let callers = context.store.callers(ofUSR: usr)
+                let callers = occurrences.surviving(context.store.callers(ofUSR: usr), names: rowNames)
                 // The store records no call where a property wrapper is written on a function's parameter, so those attribute sites are listed by name after its answer, and "no callers" is never said over one.
                 if callers.isEmpty, !wrapperSites.hasSites(for: row) {
                     // A function that implements a requirement is called through it too, and none of those calls is recorded against the function: its empty case is hedged on a line of its own, out of the summary's arithmetic.
@@ -651,7 +653,7 @@ extension WhereRenderer {
             }
             if row.kind.isReadAndWritten {
                 useEligible += 1
-                let found = context.store.uses(ofUSR: usr, sources: &sourceLines)
+                let found = occurrences.surviving(context.store.uses(ofUSR: usr, sources: &sourceLines), names: rowNames)
                 listedMovedObserver = listedMovedObserver || found.contains(where: \.inMovedObserver)
                 let uses = Self.collapsedUses(found, markingReferences: true)
                 if uses.isEmpty {
@@ -664,7 +666,7 @@ extension WhereRenderer {
             }
             if row.kind == .enumCase {
                 caseEligible += 1
-                let uses = Self.collapsedUses(context.store.caseUses(ofUSR: usr))
+                let uses = Self.collapsedUses(occurrences.surviving(context.store.caseUses(ofUSR: usr), names: rowNames))
                 if uses.isEmpty {
                     // A case that witnesses a protocol's static requirement (`case standard` for `static var standard: Self`) is used through it, which the store records against the requirement, so its empty case is hedged as a property's is.
                     ImplementedRequirement.file(qualified, implementing: context.store.implementedRequirements(ofUSR: usr), relation: .uses, verdict: verdicts, plain: &withoutCaseUses, hedged: &implementersWithoutCaseUses)
@@ -691,7 +693,7 @@ extension WhereRenderer {
                 // one line being the alias declaration itself, is this section's own defect wearing a number. The
                 // aliases are discovered from the references themselves, where the store records the aliasing, and
                 // folded in before anything is counted or denied.
-                let (references, fold) = try foldedReferences(ofUSR: usr, named: row.name, context: context, sources: &sourceLines)
+                let (references, fold) = try occurrences.surviving(foldedReferences(ofUSR: usr, named: row.name, context: context, sources: &sourceLines), names: rowNames, sweptFor: usr)
                 typeReferences = references
                 typeGeneratedLines = fold.generatedLines
                 let spans = try ownSpans(of: row, extendedAt: context.store.extensionSites(ofUSR: usr), relativePath: context.relativePath)
@@ -734,7 +736,7 @@ extension WhereRenderer {
             // of this alias is itself the alias's aliasing, so it folds in the same way.
             if row.kind == .typealiasKind {
                 aliasUsageEligible += 1
-                let (references, fold) = try foldedReferences(ofUSR: usr, named: row.name, excluding: usr, context: context, sources: &sourceLines)
+                let (references, fold) = try occurrences.surviving(foldedReferences(ofUSR: usr, named: row.name, excluding: usr, context: context, sources: &sourceLines), names: rowNames, sweptFor: usr)
                 typeReferences = references
                 typeGeneratedLines = fold.generatedLines
                 // Only one of the type's two exclusions carries across. A type's own declaration and extension
@@ -771,7 +773,7 @@ extension WhereRenderer {
                 var references = typeReferences ?? []
                 var generatedLines = typeGeneratedLines
                 if typeReferences == nil {
-                    (references, generatedLines) = context.store.referencesAndGeneratedMentions(ofUSR: usr, sources: &sourceLines)
+                    (references, generatedLines) = occurrences.surviving(context.store.referencesAndGeneratedMentions(ofUSR: usr, sources: &sourceLines), names: rowNames, sweptFor: usr)
                 }
                 // A type's (or a typealias's) emptiness has already been said by its usage line, in the noun that
                 // decision is made in; repeating it here would read as a second finding rather than the same one.
@@ -782,7 +784,7 @@ extension WhereRenderer {
                     }
                 }
                 if !references.isEmpty {
-                    sections.append(contentsOf: referenceSection(for: qualified, hits: references, offset: options.offset, context: context, occurrences: occurrences, paging: paging, aboveNoun: callersApply(to: row.kind) ? "call sites" : row.kind == .enumCase ? "uses" : "reads and writes", sitesAbove: sitesAbove, conformanceLines: conformance.map { $0.folded($0.startLines, among: references, relativePath: context.relativePath) } ?? [], generatedMentions: generatedLines.subtracting(references.map { "\($0.path):\($0.line)" }).count, shown: { recordTypeUse($0, true) }))
+                    sections.append(contentsOf: referenceSection(for: qualified, hits: references, goneFiles: occurrences.goneFiles(sweptFor: usr, outside: sitesAbove, clauses: conformance?.recordedClauseSites ?? []), offset: options.offset, context: context, occurrences: occurrences, paging: paging, aboveNoun: callersApply(to: row.kind) ? "call sites" : row.kind == .enumCase ? "uses" : "reads and writes", sitesAbove: sitesAbove, conformanceLines: conformance.map { $0.folded($0.startLines, among: references, relativePath: context.relativePath) } ?? [], generatedMentions: generatedLines.subtracting(references.map { "\($0.path):\($0.line)" }).count, shown: { recordTypeUse($0, true) }))
                 }
             }
             conformerBlocks[row.name]?.lines += fileAccounting(of: row, usr: usr, listed: accounted, options: options, context: context, occurrences: occurrences)

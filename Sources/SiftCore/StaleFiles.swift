@@ -14,23 +14,27 @@ public struct StaleFiles: Sendable, Equatable {
     public let new: Int
     /// The path of the one file counted, and `nil` wherever the count is not one.
     public let path: String?
+    /// The store rows cited in changed files whose recorded line no longer writes the name, dropped from the answer (``RecordedLineCheck``).
+    public let goneSites: Int
 
     /// The counts given, keeping `path` only where they add up to one.
-    init(changed: Int = 0, deleted: Int = 0, new: Int = 0, path: String? = nil) {
+    init(changed: Int = 0, deleted: Int = 0, new: Int = 0, path: String? = nil, goneSites: Int = 0) {
         self.changed = changed
         self.deleted = deleted
         self.new = new
         self.path = changed + deleted + new == 1 ? path : nil
+        self.goneSites = goneSites
     }
 
     /// The counts of `files`, each path under its one kind; a file of a kind no header counts is left out.
-    init(_ files: [String: FileKind]) {
+    init(_ files: [String: FileKind], goneSites: Int = 0) {
         let counted = files.filter { $0.value < .notBuilt }
         self.init(
             changed: counted.values.count { $0 == .changed },
             deleted: counted.values.count(where: \.isDeleted),
             new: counted.values.count { $0 == .new },
-            path: counted.count == 1 ? counted.keys.first : nil
+            path: counted.count == 1 ? counted.keys.first : nil,
+            goneSites: goneSites
         )
     }
 
@@ -51,8 +55,15 @@ public struct StaleFiles: Sendable, Equatable {
             changed: changed + added.changed,
             deleted: deleted + added.deleted,
             new: new + added.new,
-            path: total == 0 ? added.path : path
+            path: total == 0 ? added.path : path,
+            goneSites: goneSites
         )
+    }
+
+    /// What a query header adds after its files where it dropped rows whose recorded line is gone, `; 2 recorded sites no longer there`, and nothing where it dropped none.
+    var goneClause: String {
+        guard goneSites > 0 else { return "" }
+        return goneSites == 1 ? "; 1 recorded site no longer there" : "; \(goneSites) recorded sites no longer there"
     }
 
     /// The parenthesised part of the header, in the order changed, deleted, new.

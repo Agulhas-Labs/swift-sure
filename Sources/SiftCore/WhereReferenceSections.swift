@@ -18,6 +18,7 @@ extension WhereRenderer {
     func referenceSection(
         for qualified: String,
         hits: [SemanticStore.Hit],
+        goneFiles: Set<String> = [],
         offset: Int,
         context: SemanticContext,
         occurrences: OccurrenceFreshness,
@@ -60,24 +61,27 @@ extension WhereRenderer {
             }
             filesCollector.recordReferenceDetails(siblings: all.siblings, generatedLines: generatedMentions, heading: block[1])
         }
-        let skipped = min(max(0, offset), files.count)
+        // The cursor pages every file the store recorded, one whose rows are all gone too (``OccurrenceFreshness/goneFiles(sweptFor:outside:clauses:)``), less those it would have left to the lines above or the conformers block: a sweep's edits to the files one page served drop their moved rows, and a cursor over the files left would step past as many unserved ones.
+        let cursor = goneFiles.isEmpty ? files : Set(files).union(goneFiles.map(context.relativePath)).sorted()
+        let skipped = min(max(0, offset), cursor.count)
         // Registered with the answer's pager on every page, so a list past its end elsewhere knows this one continues.
-        let pastEnd = paging?.pastEnd(ofOutsideList: files.count)
-        if PastEndLine.applies(offset: offset, count: files.count) {
-            block.append("  " + (pastEnd ?? PastEndLine.text(offset: offset, count: files.count, noun: "files")))
+        let pastEnd = paging?.pastEnd(ofOutsideList: cursor.count)
+        if PastEndLine.applies(offset: offset, count: cursor.count) {
+            block.append("  " + (pastEnd ?? PastEndLine.text(offset: offset, count: cursor.count, noun: "files")))
         } else if skipped > 0 {
             block.append("  (…\(skipped) file\(skipped == 1 ? "" : "s") skipped)")
         }
         // Cut the page alphabetically — an order-invariant cursor — then order only what it holds.
-        let cut = Array(files.dropFirst(skipped).prefix(Self.listCap))
-        let page = grouped.liveFirst(cut)
+        let window = cursor.dropFirst(skipped).prefix(Self.listCap)
+        let listable = Set(files)
+        let page = grouped.liveFirst(window.filter(listable.contains))
         // A sweep is the rename view: a line left to a grep is a site the rename misses, so no file's lines are capped.
         let listed = grouped.fileLines(page, listsEveryLine: true)
         grouped.handOn(rest, listedIn: page, relativePath: context.relativePath, listsEveryLine: true, to: shown)
         block.append(contentsOf: listed.rows)
-        let hiddenFiles = max(0, files.count - skipped - page.count)
+        let hiddenFiles = cursor.dropFirst(skipped + window.count).count(where: listable.contains)
         if hiddenFiles > 0 {
-            block.append("  truncated: \(hiddenFiles) more file\(hiddenFiles == 1 ? "" : "s") — pass offset \(skipped + page.count) to continue")
+            block.append("  truncated: \(hiddenFiles) more file\(hiddenFiles == 1 ? "" : "s") — pass offset \(skipped + window.count) to continue")
         }
         return block
     }

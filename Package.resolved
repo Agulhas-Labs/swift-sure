@@ -24,8 +24,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/Agulhas-Labs/swift-fieldwork.git",
       "state" : {
-        "revision" : "675c8098983f8509358d574e10fbcf876d39018b",
-        "version" : "0.15.0"
+        "revision" : "01119b77eb6f48edd3052bfa8ef0f632ec3c3224",
+        "version" : "0.16.0"
       }
     },
     {

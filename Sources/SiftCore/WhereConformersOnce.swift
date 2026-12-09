@@ -20,6 +20,8 @@ struct ConformersOnce {
     var startLines: Set<String> = []
     /// The repo-relative `path:line:column` of each conformance behind ``clauseLines``, where the store recorded the protocol's name in the clause.
     var clauseSites: Set<String> = []
+    /// The repo-relative `path:line:column` of every conformance the store recorded writing the protocol's own name, listed or not and whatever its file's state, which a `--refs` cursor leaves out with the rest of the conformance lines (``OccurrenceFreshness/goneFiles(sweptFor:outside:clauses:)``).
+    var recordedClauseSites: Set<String> = []
     /// The repo-relative files of every conformer the block counts, listed or past the cap, for its file accounting.
     var conformerPaths: Set<String> = []
 
@@ -395,7 +397,8 @@ extension WhereRenderer {
             lines.append("  truncated: \(sorted.count - Self.listCap) more conformers")
         }
         let conformerPaths = Set(sorted.compactMap { entry in entry.row?.path ?? entry.hits.first.map { context.relativePath($0.path) } })
-        return ConformersOnce(lines: lines, citedPaths: cited, clauseLines: clauseLines, startLines: startLines, clauseSites: clauseSites, conformerPaths: conformerPaths)
+        let recordedClauseSites = Set(entries.filter { $0.alias == nil }.flatMap(\.hits).map { "\(context.relativePath($0.path)):\($0.line):\($0.column)" })
+        return ConformersOnce(lines: lines, citedPaths: cited, clauseLines: clauseLines, startLines: startLines, clauseSites: clauseSites, recordedClauseSites: recordedClauseSites, conformerPaths: conformerPaths)
     }
 
     /// The extensions listed under each type the declarations hold, by the type's name: those the declarations section prints and those the block under the type goes on to list.

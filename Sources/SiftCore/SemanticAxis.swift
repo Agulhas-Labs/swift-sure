@@ -58,7 +58,7 @@ public enum SemanticAxis: Sendable {
         case .openFailed: "none (index store found but failed to open)"
         case .fresh: "fresh"
         case .nameNotInStore: "fresh, name not in the store"
-        case let .stale(files, kept): "stale \(kept ? "until a clean build" : "since last build") (\(files.rendered(cited: true)))"
+        case let .stale(files, kept): "stale \(kept ? "until a clean build" : "since last build") (\(files.rendered(cited: true))\(files.goneClause))"
         case let .staleByFileState(files, kept): "stale \(kept ? "until a clean build" : "since last build") (\(files.rendered(cited: false)))"
         case let .unresolved(symbols): "fresh, \(symbols) declaration\(symbols == 1 ? "" : "s") not found in the store"
         case let .partial(testFiles, targets):
@@ -120,7 +120,7 @@ public enum SemanticAxis: Sendable {
             let refused = Set(refusals.filter(\.reason.isStale).map(\.path))
             let partial = testFilesWithoutUnit > 0 || !targetsNotBuilt.isEmpty
             let kept = !partial && counted.allSatisfy { $0.value == .keptDeletion && !refused.contains($0.key) }
-            return .stale(StaleFiles(counted), kept: kept)
+            return .stale(StaleFiles(counted, goneSites: Set(judges.flatMap(\.goneSites)).count), kept: kept)
         }
         if testFilesWithoutUnit > 0 || !targetsNotBuilt.isEmpty {
             return .partial(testFiles: testFilesWithoutUnit, targets: targetsNotBuilt)

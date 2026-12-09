@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.8
+
+- Changed: `swift-sure install` asks "no" by default for an agent found only by its app or a binary on the `PATH`, with its own configuration directory absent, and says what it found it by; an agent already set up here still defaults to yes.
+- Fixed: `where` no longer lists or counts a store row in a file changed since the last build whose recorded line is past the file's end or no longer writes the name; the header says how many it dropped (`2 recorded sites no longer there`), and a use that moved within such a file is listed as written since the build.
+
 ## 0.4.7
 
 - Fixed: a `run` flag written after the `--` of a `swift build`, `swift test` or `xcodebuild` command is refused with where it goes, rather than handed to the command.

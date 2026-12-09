@@ -306,9 +306,11 @@ struct OwnerUseCounter {
         let key = context.store.cache.directory.path
         let occurrences = judges[key] ?? OccurrenceFreshness(store: store, context: primary, projectDirectories: projectDirectories, citedBy: context.store)
         judges[key] = occurrences
-        guard let (hits, asked) = try hits(of: row, usr: owned.usr, context: context, renderer: renderer) else {
+        guard let (recorded, asked) = try hits(of: row, usr: owned.usr, context: context, renderer: renderer) else {
             return "uses not counted — the store is not asked about a \(row.kind.rawValue)"
         }
+        // A property's use inside an observer a macro moved sits at the macro's line, which the hits here no longer tell apart, so its rows are left as recorded.
+        let hits = row.kind.isReadAndWritten ? recorded : occurrences.surviving(recorded, names: RecordedLineCheck.names(of: row, in: store))
         setAside.note(ofUSR: owned.usr, inStore: key, context.store.setAsideReferences(ofUSR: owned.usr), relativePath: context.relativePath)
         // A call or read made through a requirement the function, property or subscript implements is never recorded against it, so its count is of direct ones, and says why.
         let implemented = row.kind == .function || row.kind == .initializer || row.kind.isReadAndWritten ? context.store.implementedRequirements(ofUSR: owned.usr) : []

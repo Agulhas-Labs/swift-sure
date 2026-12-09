@@ -74,7 +74,7 @@ With `swift-sure` on your `PATH` (Homebrew puts it there; from this bundle, `sh 
 `swift-sure install` is the one command for all three agents. It looks for Claude Code (`claude` on the `PATH`, or
 `~/.claude`), Cursor (`~/.cursor`, or Cursor.app) and Codex (`codex` on the `PATH`, `$CODEX_HOME`, or
 `~/.codex`), lists what it found and the files it would write there, and asks once per agent found (default
-yes). It runs the same installers as `install-hook`, so nothing new is written:
+yes where the agent's own configuration directory exists, no where only its app or a binary on the `PATH` was found). It runs the same installers as `install-hook`, so nothing new is written:
 
 - **Claude Code:** the full set: every hook event in `~/.claude/settings.json`, the MCP server at user scope
   (through `claude mcp add`) and, where a `SwiftSure.md` ships beside the binary (Homebrew ships one; a bundle install

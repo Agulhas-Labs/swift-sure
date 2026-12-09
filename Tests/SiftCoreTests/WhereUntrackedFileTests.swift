@@ -137,9 +137,9 @@ struct WhereUntrackedFileTests {
         #expect(!property.contains(Self.writtenSince), "\(property)")
     }
 
-    /// A line written above a cited call moves it down, so where a new call is written too, the lines holding more calls than the build recorded on them are given as where the one new call is, never as two written since the build.
+    /// A line written above a cited call moves it down, so its recorded row is gone, and with a new call written too, both lines that now write a call are listed once, by name, and never as a store row.
     @Test
-    func aCitedCallMovedDownIsNotListedAsWrittenSince() async throws {
+    func aCitedCallMovedDownIsListedWhereItIsNowWritten() async throws {
         let root = try await Self.makeBuiltRepo()
         let engine = try SiftEngine(directory: root)
         TestSources.raiseOpenBudgetForAColdStore(engine)
@@ -149,9 +149,10 @@ struct WhereUntrackedFileTests {
 
         let callers = try await engine.lookup(symbol: "compute", freshness: engine.ensureFresh())
         let rows = callers.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
-        let mark = try #require(rows.firstIndex(of: "  Sources/Lib/First.swift (1):  (file changed since last build)"), "\(callers)")
 
-        #expect(rows.dropFirst(mark + 1).prefix(2).last == "    \(Self.writtenSince)1 more than the build recorded, among :3, :7", "\(callers)")
+        #expect(callers.contains("semantic: stale since last build (1 cited file changed: Sources/Lib/First.swift; 1 recorded site no longer there)"), "\(callers)")
+        #expect(rows.filter { $0.contains("Sources/Lib/First.swift") }.count == 2, "\(callers)")
+        #expect(rows.contains("changed since last build, written since the build, by name: Sources/Lib/First.swift:3,7"), "\(callers)")
     }
 
     /// A new file writing the name only in a string literal holds no site the store misses, so it is neither listed nor counted, and the header stays fresh.
