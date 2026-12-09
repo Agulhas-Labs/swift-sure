@@ -49,6 +49,6 @@ struct ProvedRunGreennessTests {
         let passed = try outcome("swift-test-pass", arguments: ["swift", "test"], exitCode: 0)
         let reported = try #require(passed.report).reportedBundleCount
 
-        #expect(!passed.provedGreen(testBundles: .declaredByManifest(reported + 1)))
+        #expect(!passed.provedGreen(testBundles: .declaredByManifest((0 ... reported).map { "Bundle\($0)Tests" })))
     }
 }

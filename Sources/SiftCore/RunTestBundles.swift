@@ -14,8 +14,8 @@ import Foundation
 public enum RunTestBundles: Sendable, Equatable {
     /// Nothing outside the log is in a position to say how many bundles were owed a count.
     case undetermined
-    /// How many `.testTarget`s the package's own manifest declares, which is how many test bundles `swift test` builds and runs.
-    case declaredByManifest(Int)
+    /// The `.testTarget`s the package's own manifest declares, by name, one per test bundle `swift test` builds and runs.
+    case declaredByManifest([String])
 }
 
 public extension RunTestBundles {
@@ -38,7 +38,7 @@ public extension RunTestBundles {
             return .undetermined
         }
         let declared = manifest.testTargets
-        return declared.isEmpty ? .undetermined : .declaredByManifest(declared.count)
+        return declared.isEmpty ? .undetermined : .declaredByManifest(declared)
     }
 
     /// The `swift test` options that make the manifest's count a statement about the package rather than about this run.
@@ -54,7 +54,7 @@ public extension RunTestBundles {
     var count: Int? {
         switch self {
         case .undetermined: nil
-        case let .declaredByManifest(count): count
+        case let .declaredByManifest(targets): targets.count
         }
     }
 }

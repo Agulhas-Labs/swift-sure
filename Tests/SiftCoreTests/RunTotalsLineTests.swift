@@ -242,7 +242,7 @@ struct RunTotalsLineTests {
         #expect(report.verdict?.state == .succeeded)
         #expect(report.testProcessOpenings == report.testProcessClosings)
 
-        let line = try #require(Self.totalsLine(of: Self.answer(report, exitCode: 0, bundles: .declaredByManifest(2))))
+        let line = try #require(Self.totalsLine(of: Self.answer(report, exitCode: 0, bundles: .declaredByManifest(["AlphaTests", "BetaTests"]))))
         #expect(line == "totals: ⚠ incomplete — 1 of 2 test bundles the package declares printed a count; every count this answer read reports a pass, and none of them speaks for the bundle that printed none · Swift Testing 24 tests in 3 suites")
         #expect(!line.contains("passed"))
     }

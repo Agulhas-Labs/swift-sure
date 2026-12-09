@@ -55,6 +55,8 @@ public struct RunReport: Sendable {
     public let eventStreamNote: String?
     /// The identifier of every test function a `swift test` run's event stream declared, verbatim; `nil` where no stream was read.
     public let streamedTestIDs: Set<String>?
+    /// What a `swift test` run's event stream declared and ended in each test target; `nil` where no stream was read, it declared no Swift Testing test, or it held an ending no test could be read for.
+    public let streamEndings: RunStreamEndings?
     /// The test process that died on a signal, or `nil` where none did — an explanation of a failed run on its own, and never a pass.
     public let testCrash: RunTestCrash?
     /// Each relaunch of a test bundle `xcodebuild` announced, in order; empty where it announced none.
@@ -82,6 +84,7 @@ public struct RunReport: Sendable {
         compilerCrash: RunCompilerCrash? = nil,
         eventStreamNote: String? = nil,
         streamedTestIDs: Set<String>? = nil,
+        streamEndings: RunStreamEndings? = nil,
         testCrash: RunTestCrash? = nil,
         restarts: [RunRestart] = [],
         uploadLine: String? = nil
@@ -91,6 +94,7 @@ public struct RunReport: Sendable {
         self.testCrash = testCrash
         self.eventStreamNote = eventStreamNote
         self.streamedTestIDs = streamedTestIDs
+        self.streamEndings = streamEndings
         self.swiftTestingProcessOpenings = swiftTestingProcessOpenings
         self.errors = errors
         self.warnings = warnings

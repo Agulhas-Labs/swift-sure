@@ -45,10 +45,10 @@ struct RunInventoryNestedTests {
         let repository = try Self.repository()
         let rootRun = RunTestBundles.declared(forRunOf: ["swift", "test"], in: repository)
 
-        #expect(rootRun == .declaredByManifest(1))
+        #expect(rootRun == .declaredByManifest(["GizmoTests"]))
         for arguments in [["--package-path", "Sub"], ["--package-path=Sub"], ["-C", "Sub"], ["--chdir", "Sub"]] {
             #expect(
-                RunTestBundles.declared(forRunOf: ["swift", "test"] + arguments, in: repository) == .declaredByManifest(2),
+                RunTestBundles.declared(forRunOf: ["swift", "test"] + arguments, in: repository) == .declaredByManifest(["WidgetTests", "LegacyWidgetTests"]),
                 "\(arguments.joined(separator: " ")) runs the nested package, which declares two test targets"
             )
         }

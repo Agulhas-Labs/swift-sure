@@ -32,7 +32,7 @@ public struct StopBuildGate {
         guard payload["stop_hook_active"] as? Bool != true,
               let sessionID = payload["session_id"] as? String, !sessionID.isEmpty,
               let transcript = transcript(of: payload),
-              let scan = BuildInputEditsSinceGreenRun.scan(transcript: transcript.url, skippingSidechains: !transcript.isSubagent)
+              let scan = BuildInputEditsSinceGreenRun.scan(transcript: transcript.url, skippingSidechains: !transcript.isSubagent, now: now)
         else {
             return nil
         }

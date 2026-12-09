@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.7
+
+- Fixed: a `run` flag written after the `--` of a `swift build`, `swift test` or `xcodebuild` command is refused with where it goes, rather than handed to the command.
+- Fixed: the Stop gate no longer counts files a `git merge`, `pull`, `rebase`, `switch`, `reset`, `cherry-pick`, `revert`, `fetch` or `checkout` changed as the session's edits, where moving `HEAD` blocked the stop with "you edited 20 Swift files"; a `git checkout -- <path>`, a `git stash`, a move that also writes files of its own (`--autostash`, `rebase --exec`, `checkout --ours`) or a line that runs anything else still counts.
+- Fixed: the Stop gate no longer blames a session for Swift files that changed while one of its subagents was working: a session's `Bash` call that ran over a time a subagent was working counts no changed file, where files a background subagent wrote were counted as the session's edits; the session's own edits through the edit tools still count.
+- Fixed: a `swift test` whose console lost one bundle's `Test run with …` tally, while its event stream ended every test of every test target the package declares, left none unfinished and held every ending the console relayed, reads `totals: ✔ passed` with its tests counted from the stream across every bundle, where it read `⚠ incomplete` over a count of the other bundles alone; a shortfall the stream does not account for names the targets it holds no ending from and those it ended only some tests of.
+
 ## 0.4.6
 
 - Changed: the registry, marketplace and formula descriptions now lead with build and test output.

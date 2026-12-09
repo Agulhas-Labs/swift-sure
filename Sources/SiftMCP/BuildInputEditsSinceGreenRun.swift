@@ -22,7 +22,14 @@ public struct BuildInputEditsSinceGreenRun {
     }
 
     /// What one read of a transcript found, or `nil` where it cannot be read.
-    public static func scan(transcript url: URL, skippingSidechains: Bool, recognising products: [ProductName] = ProductName.recognised) -> Scan? {
+    ///
+    /// Read as a session's, a `Bash` call's span that overlaps a time one of the session's subagents was working (``SubagentActivity``, carried on to `now` while it still is) counts no file, since what changed then may be the subagent's.
+    public static func scan(
+        transcript url: URL,
+        skippingSidechains: Bool,
+        recognising products: [ProductName] = ProductName.recognised,
+        now: Date = Date()
+    ) -> Scan? {
         guard let data = try? Data(contentsOf: url) else { return nil }
         let binaryMarkers = products.flatMap { [$0.binary] + ($0.driverSpelling.map { [$0.joined(separator: " ")] } ?? []) }.map { Data($0.utf8) }
         var pendingEdits: [String: String] = [:]
@@ -67,8 +74,9 @@ public struct BuildInputEditsSinceGreenRun {
                     if callsWatched {
                         note(call: block, cwd: object["cwd"] as? String, edits: &pendingEdits, runs: &pendingRuns, xcodebuild: &xcodebuild)
                     }
+                    let command = (block["input"] as? [String: Any])?["command"] as? String ?? ""
                     if block["name"] as? String == "Bash", let id = block["id"] as? String, pendingRuns[id] == nil,
-                       !(callsWatched && containsSiftRun(in: (block["input"] as? [String: Any])?["command"] as? String ?? "")),
+                       !(callsWatched && containsSiftRun(in: command)), !onlyMovesHead(command),
                        let start = (object["timestamp"] as? String).flatMap(TranscriptScan.instant),
                        let repository = (object["cwd"] as? String).flatMap(root)
                     {
@@ -105,6 +113,13 @@ public struct BuildInputEditsSinceGreenRun {
                 default:
                     continue
                 }
+            }
+        }
+        if skippingSidechains, !spans.isEmpty {
+            let earliest = spans.values.joined().map(\.lowerBound).min() ?? -.infinity
+            let busy = SubagentActivity.intervals(ofSession: url, now: now, from: earliest)
+            if !busy.isEmpty {
+                spans = spans.mapValues { $0.filter { span in !busy.contains { $0.overlaps(span) } } }
             }
         }
         for (repository, ranges) in spans {
@@ -235,6 +250,25 @@ public extension BuildInputEditsSinceGreenRun {
             return index > 0 ? base : nil
         }
         return nil
+    }
+}
+
+extension BuildInputEditsSinceGreenRun {
+    /// Whether every statement of `command` is a `git` call that only moves `HEAD` (``HeadMovingGitStatement``), or a `cd` beside one: such a call opens no span, since files changed while it ran were checked out, not edited.
+    ///
+    /// Any other program, pipeline stage or `git` subcommand keeps the call a span.
+    static func onlyMovesHead(_ command: String) -> Bool {
+        guard let statements = Statements(command) else { return false }
+        var movesHead = false
+        for (statement, _) in statements.located {
+            guard ShellSyntax.segments(of: statement).count == 1 else { return false }
+            if InPlaceShape.changeOfDirectory(statement) != nil {
+                continue
+            }
+            guard HeadMovingGitStatement.onlyMovesHead(statement) else { return false }
+            movesHead = true
+        }
+        return movesHead
     }
 }
 

@@ -12,6 +12,8 @@ import Testing
 @Suite(.temporaryDirectories)
 struct FixtureBuildDeadlineTests {
     /// How long the stuck child's grandchild sleeps: far past the one-second limit, so a return well before it proves the deadline ended it.
+    ///
+    /// The return is timed on the helper's own thread, from just before the call to just after it. Timing it across the `await` would add however long the test waits for a cooperative thread to resume on, which a loaded suite has withheld for over fourteen seconds while the helper itself returned a few milliseconds after its deadline.
     private static let grandchildSleep = 40
 
     /// How many stuck children the first test starts before it fails for want of one that started its grandchild before the deadline: on a loaded machine a shell can be stopped before it gets that far.
@@ -28,16 +30,16 @@ struct FixtureBuildDeadlineTests {
             let grandchildFile = directory.appendingPathComponent("grandchild.pid")
             let script = "echo $$ > '\(childFile.path)'; sleep \(Self.grandchildSleep) & echo $! > '\(grandchildFile.path)'; wait"
             let arguments = ["-c", script]
-            let started = Date()
 
-            let result = await Self.onItsOwnThread {
-                Result { try TestSources.runBounded(URL(fileURLWithPath: "/bin/sh"), arguments: arguments, environment: Self.environment, within: 1) }
+            let (result, elapsed) = await Self.onItsOwnThread {
+                let started = ContinuousClock.now
+                let result = Result { try TestSources.runBounded(URL(fileURLWithPath: "/bin/sh"), arguments: arguments, environment: Self.environment, within: 1) }
+                return (result, ContinuousClock.now - started)
             }
 
-            let elapsed = Date().timeIntervalSince(started)
             let pids = [Self.pid(in: childFile), Self.pid(in: grandchildFile)].compactMap(\.self)
             defer { Self.endIfRunning(pids) }
-            #expect(elapsed < TimeInterval(Self.grandchildSleep) / 2, "the helper returned after \(elapsed) s, not at its deadline")
+            #expect(elapsed < .seconds(Self.grandchildSleep / 2), "the helper returned after \(elapsed), not at its deadline")
             let error = try #require(Self.failure(of: result), "the helper returned instead of throwing at its deadline")
             #expect(error.contains("did not finish within 1 s in test, and was stopped"))
             #expect(error.contains((["/bin/sh"] + arguments).joined(separator: " ")))

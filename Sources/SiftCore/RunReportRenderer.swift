@@ -291,7 +291,7 @@ extension RunReportRenderer {
     ///
     /// **The word is ``RunReport/verdict``'s, never a tally's own.** `RunVerdict` already reads both frameworks and every bundle (``RunOutputFilter/runTallyVerdict(_:)``), while a tally's `passed` is a statement about Swift Testing's half of one process — so taking the glyph from the first and the word from the second is how this line came to print `✘ 1 test in 0 suites passed` over a failing `XCTestCase`: green to `grep passed` on a red run, which is the one output this command must never produce. The word is stated once, at the front, and no clause beneath it carries `passed` or `failed` of its own; the anomalies word it `reports a pass`, so the literal `passed` appears in this line only when the run did.
     ///
-    /// **Both frameworks are counted, each under its own name.** Swift Testing closes on `Test run with N tests in M suites` and XCTest on `Executed N tests, with M failures` — one of each per test *product*, from the two separate processes it launches (see ``RunReport/testProcessOpenings``) — and a line reading only the first omits every `XCTestCase` the run executed: Swift Testing prints `Test run with 0 tests in 0 suites passed` for a package holding no `@Test` at all, so an XCTest-only suite of hundreds closed on a count of nothing. Labelled rather than merged because the denominators differ: XCTest's counter states no suite count, so `in M suites` can only ever be Swift Testing's. **Under `--parallel` this counter cannot be trusted the same way** — see the anomaly ``totalsHead(_:exitCode:bundles:)`` states for it.
+    /// **Both frameworks are counted, each under its own name.** Swift Testing closes on `Test run with N tests in M suites` and XCTest on `Executed N tests, with M failures` — one of each per test *product*, from the two separate processes it launches (see ``RunReport/testProcessOpenings``) — and a line reading only the first omits every `XCTestCase` the run executed: Swift Testing prints `Test run with 0 tests in 0 suites passed` for a package holding no `@Test` at all, so an XCTest-only suite of hundreds closed on a count of nothing. Labelled rather than merged because the denominators differ: XCTest's counter states no suite count, so `in M suites` can only ever be Swift Testing's. **Under `--parallel` this counter cannot be trusted the same way** — see the anomaly ``totalsHead(_:exitCode:bundles:coverage:)`` states for it.
     ///
     /// **Summed within a framework, never across the two.** A gate wants one number, and within one framework there is an honest one: more than one line of the *same* shape cannot be two frameworks over one target set — a single process running both prints one `Test run with …` and one `Executed …`, two different shapes — so two `Test run with …` lines are two Swift Testing runs, which is two processes, which is two bundles, and the bundles of a package are disjoint (`swift test --list-tests` counts exactly their sum). The sum is stated `across N bundles`, so the number carries the population it is over, and each addend is the tool's own line: always in the raw log, and printed among the summary lines directly above this one wherever the sum is anything but a plain pass or fail (``shown(_:of:beside:)``) — which is what keeps Docs/Design.md §3's *every count is the tool's own* intact rather than bent: the one derived number in this answer is checkable against the tool's own lines. Across the two frameworks nothing is summed, and it could not be stated in the shape a reader wants anyway: `N tests in M suites` has no honest `M` there, since XCTest's counter states no suite count. A line that will not parse is never summed either — several keep the earlier wording, `N tallies, not summed`, a lone one reads `tally 1 unreadable`, and either way the tool's own lines stay above it.
     ///
@@ -316,7 +316,9 @@ extension RunReportRenderer {
         // Under `--parallel` XCTest prints no counter and no skip line, so no skip count the log yields is the run's.
         let skipsReported = !report.parallelSwiftTest
         let swiftTestingStated = !report.testOutcomes.swiftTestingNames.isEmpty
-        let plainSwiftTesting = swiftTestingCounts(swiftTesting, outcomes: report.testOutcomes, skipped: swiftTestingSkips(report), counted: swiftTestingStated, skipsReported: skipsReported)
+        let coverage = RunBundleCoverage.of(report, exitCode: exitCode, testBundles: testBundles)
+        let plainSwiftTesting = coverage?.swiftTestingCounts(report, skipNote: skipNote(swiftTestingSkips(report), stated: swiftTestingStated, reported: skipsReported))
+            ?? swiftTestingCounts(swiftTesting, outcomes: report.testOutcomes, skipped: swiftTestingSkips(report), counted: swiftTestingStated, skipsReported: skipsReported)
         let plainXCTest = xctestCounts(xctest, outcomes: report.testOutcomes, skipsReported: skipsReported)
         let counted = report.restarts.isEmpty
             ? [plainXCTest, plainSwiftTesting].compactMap(\.self)
@@ -334,7 +336,7 @@ extension RunReportRenderer {
         let everyTallySummed = swiftTesting.allSatisfy { RunTestTally.parse(String(RunOutputFilter.undecorated($0))) != nil }
             && xctest.allSatisfy { RunOutputFilter.ExecutedCounts(line: $0) != nil }
         return RunTotals(
-            line: "totals: \(totalsHead(report, exitCode: exitCode, bundles: reported)) · \(described)",
+            line: "totals: \(totalsHead(report, exitCode: exitCode, bundles: reported, coverage: coverage)) · \(described)",
             everyTallySummed: everyTallySummed
         )
     }
@@ -365,7 +367,7 @@ extension RunReportRenderer {
     /// The anomalies are what keep the word honest without a second judgement of the log: the word stays ``RunVerdict/state``'s, and where that state cannot be taken at face value — a pass over a nonzero exit, a pass with a process unheard from, a pass with a bundle that never reported at all, a run under `--parallel` — the glyph turns to `⚠` and the clause after the dash says which. Neither anomaly spells `passed`, so the word at the front is the only place that literal can appear.
     ///
     /// **The two silences are different claims and are worded apart.** A process that opened and printed nothing is a fact of the log, counted over the processes that started; a bundle that never opened at all is a fact about the *package*, counted against what ``RunTestBundles`` says its manifest declares — and named as such, so a reader can see where that denominator came from and that it is not the log's.
-    private func totalsHead(_ report: RunReport, exitCode: Int32, bundles reported: Int) -> String {
+    private func totalsHead(_ report: RunReport, exitCode: Int32, bundles reported: Int, coverage: RunBundleCoverage?) -> String {
         if let selector, selector.matchedNothing(report, exitCode: exitCode) {
             return selector.totalsHead
         }
@@ -382,7 +384,7 @@ extension RunReportRenderer {
         let silent = max(0, report.testProcessOpenings - report.testProcessClosings - report.restarts.count)
         // Nothing where the expectation is undetermined: `reported` against itself is never a shortfall, which
         // is the whole of "an undetermined expectation prints nothing".
-        let unreported = (testBundles.count ?? reported) - reported
+        let unreported = coverage?.accountsForEveryBundle == true ? 0 : (testBundles.count ?? reported) - reported
         var anomalies: [String] = []
         if silent > 0 {
             let processes = report.testProcessOpenings == 1 ? "test process" : "test processes"
@@ -390,7 +392,7 @@ extension RunReportRenderer {
         }
         if let expected = testBundles.count, unreported > 0 {
             let bundles = expected == 1 ? "test bundle" : "test bundles"
-            anomalies.append("\(reported) of \(expected) \(bundles) the package declares printed a count")
+            anomalies.append("\(reported) of \(expected) \(bundles) the package declares printed a count\(coverage?.shortfallNote ?? "")")
         }
         if report.parallelSwiftTest {
             anomalies.append("run with --parallel, whose own per-test progress lines are not counted here")

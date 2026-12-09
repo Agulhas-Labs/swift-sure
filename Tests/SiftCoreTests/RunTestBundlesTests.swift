@@ -38,7 +38,7 @@ struct RunTestBundlesTests {
     func theManifestsTestTargetsAreTheBundlesASwiftTestOwesACountFrom() throws {
         let directory = try Self.package()
 
-        #expect(RunTestBundles.declared(forRunOf: ["swift", "test"], in: directory) == .declaredByManifest(2))
+        #expect(RunTestBundles.declared(forRunOf: ["swift", "test"], in: directory) == .declaredByManifest(["WidgetTests", "LegacyWidgetTests"]))
         #expect(RunTestBundles.declared(forRunOf: ["swift", "test"], in: directory).count == 2)
     }
 

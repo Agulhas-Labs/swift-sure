@@ -19,14 +19,14 @@ struct RunUnfilteredZeroTestTests {
     @Test
     func aRunThatExecutedNoTestOfADeclaredTargetIsNotGreen() throws {
         let report = try TestSources.runReport("swift-test-zero-tests", invokedAs: Self.arguments, exitCode: 0)
-        let answer = Self.render(report, bundles: .declaredByManifest(1))
+        let answer = Self.render(report, bundles: .declaredByManifest(["AlphaTests"]))
         let lines = answer.split(separator: "\n").map(String.init)
 
         #expect(lines.first == "✘ swift test — nothing ran: no test executed, though the package declares 1 test target (the command exited 0; swift-sure run exits 4)")
         #expect(lines.contains { $0.hasPrefix("totals: ✘ nothing ran — no test executed in the 1 test target the package declares · ") }, "\(answer)")
-        #expect(RunTestSelector.executedNothing(report, exitCode: 0, testBundles: .declaredByManifest(1)))
+        #expect(RunTestSelector.executedNothing(report, exitCode: 0, testBundles: .declaredByManifest(["AlphaTests"])))
         let outcome = RunOutcome(kind: .swiftTest, logKey: "swift test", exitCode: 0, report: report, log: nil, repositoryRoot: nil)
-        #expect(!outcome.provedGreen(testBundles: .declaredByManifest(1)))
+        #expect(!outcome.provedGreen(testBundles: .declaredByManifest(["AlphaTests"])))
     }
 
     /// Where nothing outside the log says the package declares a test target, the zero is not judged: the answer keeps the verdict it had.
@@ -43,6 +43,6 @@ struct RunUnfilteredZeroTestTests {
     func aRunThatExecutedATestIsNotAZero() throws {
         let report = try TestSources.runReport("swift-test-pass", invokedAs: Self.arguments, exitCode: 0)
 
-        #expect(!RunTestSelector.executedNothing(report, exitCode: 0, testBundles: .declaredByManifest(1)))
+        #expect(!RunTestSelector.executedNothing(report, exitCode: 0, testBundles: .declaredByManifest(["AlphaTests"])))
     }
 }

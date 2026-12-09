@@ -3449,6 +3449,18 @@ another package, no readable `Package.swift`, or test targets computed rather th
 manifest reader is deliberately syntactic, so a computed name reads as *nobody said*, never as a count of
 none).
 
+**A tally the console lost is not a bundle that did not run.** Where the run wrote an event stream that ended
+every test it declared in every declared target, left no test started and unfinished, and holds at least as
+many endings as the console relayed, a clean pass reads `✔ passed` and counts from the stream: `Swift Testing
+8 tests across 4 bundles, counted from the event stream (the console tallied 3 of them: 6 tests in 3 suites)`.
+A declared target with no Swift Testing test, which the stream holds no ending from, is covered by a tally of
+no tests the console printed. Otherwise the shortfall stands and names what the stream can: the targets it
+holds no ending from, and those it ended only some tests of — `3 of 4 test bundles the package declares printed
+a count (the event stream holds no ending from WidgetTests)`, `(the event stream ended 1 of the 751 tests in
+WidgetTests)`; with no stream, or a stream short only of an unfinished test or of the console's endings, it
+names none. A test process that opened and never printed its closing count keeps the `⚠` too, whatever the
+stream holds.
+
 **`swift test --parallel` says so rather than reading a Swift Testing tally of zero as the whole run.**
 Under the flag SwiftPM prints no XCTest opening or closing count for the tests it runs in parallel — only
 `[k/N] Testing <name>` progress lines — and reruns any failing test alone. The verdict stays right but the

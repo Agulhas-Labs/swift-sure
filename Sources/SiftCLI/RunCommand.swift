@@ -203,6 +203,7 @@ struct RunCommand: ParsableCommand {
         if arguments.first == "--root" {
             throw ValidationError("\(ProductName.current.binary) run: --root goes before the command: \(ProductName.current.binary) run --root <dir> -- <command>.")
         }
+        try RunMisplacedFlag.refuse(arguments)
         let workingDirectory = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         if let guardSetAside {
             throw ExitCode(SetAsideGuardian.watch(recordID: guardSetAside, repositoryRoot: workingDirectory))

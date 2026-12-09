@@ -191,7 +191,7 @@ public extension RunOutcome {
             return false
         }
         let reported = report.reportedBundleCount
-        return (testBundles.count ?? reported) <= reported
+        return (testBundles.count ?? reported) <= reported || RunBundleCoverage.of(report, exitCode: exitCode, testBundles: testBundles)?.accountsForEveryBundle == true
     }
 
     /// What the working tree has changed, asked for exactly when this answer is going to print the number.

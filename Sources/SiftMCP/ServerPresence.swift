@@ -22,12 +22,13 @@ public struct ServerPresence {
     public static func subagentTranscript(ofSession sessionTranscript: String?, agent: String?) -> String? {
         guard let sessionTranscript, !sessionTranscript.isEmpty else { return nil }
         guard let agent, !agent.isEmpty else { return sessionTranscript }
-        let own = URL(fileURLWithPath: sessionTranscript)
-            .deletingPathExtension()
-            .appendingPathComponent("subagents", isDirectory: true)
-            .appendingPathComponent("agent-\(agent).jsonl")
-            .path
+        let own = subagentsDirectory(ofSession: sessionTranscript).appendingPathComponent("agent-\(agent).jsonl").path
         return FileManager.default.fileExists(atPath: own) ? own : nil
+    }
+
+    /// The directory beside a session's transcript that holds each of its subagents' own transcripts, `agent-<id>.jsonl`.
+    public static func subagentsDirectory(ofSession sessionTranscript: String) -> URL {
+        URL(fileURLWithPath: sessionTranscript).deletingPathExtension().appendingPathComponent("subagents", isDirectory: true)
     }
 
     /// Whether the context `agent` names in the session whose transcript is at `sessionTranscript` last recorded this server leaving it, read from the transcript that context writes (``ServerPresence``).

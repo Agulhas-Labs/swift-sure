@@ -46,6 +46,7 @@ public struct RunOutputFilter {
     private var reportedTestNames: Set<String> = []
     private var eventStreamNote: String?
     private var streamedTestIDs: Set<String>?
+    private var streamEndings: RunStreamEndings?
     private var buildSummary: String?
     /// Every XCTest closing counter the output carried, one per test process, in the order it printed them.
     ///
@@ -164,6 +165,7 @@ public extension RunOutputFilter {
         }
         argumentDescription.release(started: startedFromHead).forEach { read(line: $0) }
         streamedTestIDs = stream.recordedIDs
+        streamEndings = RunStreamEndings.of(stream, console: outcomes)
         unfinishedSources = stream.unfinishedSources
         declaredSwiftTesting = Dictionary(grouping: stream.declared, by: \.target).mapValues { $0.map { stream.printedNames[$0] ?? $0.function } }
         guard let fold = RunEventStreamFold.of(stream, console: outcomes, named: failedTestNames.union(reportedTestNames)) else {
@@ -358,6 +360,7 @@ public extension RunOutputFilter {
             compilerCrash: compilerCrash.result,
             eventStreamNote: eventStreamNote,
             streamedTestIDs: streamedTestIDs,
+            streamEndings: streamEndings,
             testCrash: settledTestCrash(exitCode: exitCode),
             restarts: restartReader.restarts,
             uploadLine: exportUpload.line
